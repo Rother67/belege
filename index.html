@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Belege Gesundheit</title>
+<meta name="claude:search" content="Ein privates Haushaltsbuch für Arzt- und Apothekenrechnungen: Rechnungen fotografieren, per Texterkennung auslesen, fortlaufend nummerieren und je Einreichung fertige PDF-Pakete für Beihilfe und private Krankenversicherung erzeugen. Verfolgt Erstattungen, Fristen und Eigenanteil. Briefpapier-Look in gedecktem Blau, Daten bleiben im Browser.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Belege">
+<meta name="theme-color" content="#f5f3ee">
+<style>
+/*
+VOICE: ruhig, sachlich, wie ein ordentlich geführter Aktenordner.
+IDEA: Briefpapier mit Kopfzeile; jede Rechnung ein Blatt im Stapel, mit zwei Stempeln (Beihilfe, Concordia).
+PICTURE: der Belegstapel selbst mit Fotos und Stempeln; die Einreichen-Seite zeigt die zwei Pakete nebeneinander.
+COLOUR and TYPE: Papier #f5f3ee, Tinte #26292c, gedecktes Blau #3d5a78; Georgia für Kopf und Beträge, System-Sans für Text.
+LAYOUT: Kopfzeile mit Linie, Menü als Reiter, eine Spalte bis 1100px, auf dem Handy feste Fußleiste mit Kamera-Knopf.
+*/
+:root{--bg:#f5f3ee;--paper:#fffdf9;--ink:#26292c;--mut:#6f6c64;--line:#e2ddd1;--acc:#3d5a78;--acc2:#2f4862;--accbg:#e9eef3;--ok:#4f7352;--okbg:#eef4ee;--warn:#8f4f3f;--warnbg:#f8eeea;--amber:#8a6a1f;--amberbg:#f8f1df;color-scheme:light}
+:root[data-theme=dark]{--bg:#16191c;--paper:#1e2226;--ink:#e8e5de;--mut:#a29e94;--line:#343a40;--acc:#8fb0d1;--acc2:#a9c4de;--accbg:#22303d;--ok:#8fbf93;--okbg:#1f2b21;--warn:#e19a88;--warnbg:#3a2420;--amber:#d9b464;--amberbg:#352c17;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#16191c;--paper:#1e2226;--ink:#e8e5de;--mut:#a29e94;--line:#343a40;--acc:#8fb0d1;--acc2:#a9c4de;--accbg:#22303d;--ok:#8fbf93;--okbg:#1f2b21;--warn:#e19a88;--warnbg:#3a2420;--amber:#d9b464;--amberbg:#352c17;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:hidden;padding-bottom:env(safe-area-inset-bottom)}
+.serif{font-family:Georgia,"Times New Roman",serif}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(18px,env(safe-area-inset-left))}
+header.top{padding-top:22px}
+.brand{font-family:Georgia,serif;font-size:clamp(24px,4vw,32px);line-height:1.1}
+.sub{color:var(--mut);font-size:14px;margin-top:4px}
+.rule{height:2px;background:var(--acc);margin-top:14px}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;padding:10px 0 0;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs a{flex:none;padding:10px 14px;border-radius:6px 6px 0 0;color:var(--mut);text-decoration:none;font-size:15px;border-bottom:2px solid transparent}
+nav.tabs a.on{color:var(--acc2);border-bottom-color:var(--acc);background:var(--paper)}
+main{padding:22px 0 120px}
+h2{font-family:Georgia,serif;font-weight:normal;font-size:clamp(24px,3.4vw,30px);line-height:1.15;margin:0 0 6px;text-wrap:balance}
+.lead{color:var(--mut);margin:0 0 18px;max-width:68ch}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-bottom:16px}
+.card h3{font-size:16px;margin:0 0 10px;font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.kpi .l{font-size:13px;color:var(--mut)}
+.kpi .v{font-family:Georgia,serif;font-size:clamp(20px,2.6vw,26px);margin-top:2px;white-space:nowrap}
+.kpi.hi{border-color:var(--acc);background:var(--accbg)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 18px;border:1px solid var(--acc);border-radius:6px;background:var(--acc);color:#fff;font:inherit;font-size:15px;cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent}
+:root[data-theme=dark] .btn:not(.ghost):not(.danger){color:#13202c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn:not(.ghost):not(.danger){color:#13202c}}
+.btn:hover{background:var(--acc2)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--mut)}
+.btn.danger{background:transparent;color:var(--warn);border-color:var(--warn)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:10px 11px;min-height:44px;width:100%}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--acc);margin:0}
+input:focus,select:focus,textarea:focus,.btn:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.hint{font-size:14px;color:var(--mut)}
+.box{border-radius:6px;padding:10px 14px;font-size:15px;margin:10px 0}
+.box.ok{background:var(--okbg);color:var(--ok)}
+.box.warn{background:var(--warnbg);color:var(--warn)}
+.box.amber{background:var(--amberbg);color:var(--amber)}
+.box.info{background:var(--accbg);color:var(--acc2)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.pill{display:inline-block;font-size:12px;line-height:1.4;padding:2px 8px;border-radius:10px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.pill.eingereicht{color:var(--acc2);border-color:var(--acc);background:var(--accbg)}
+.pill.erstattet{color:var(--ok);border-color:var(--ok);background:var(--okbg)}
+.pill.abgelehnt{color:var(--warn);border-color:var(--warn)}
+.pill.offen{color:var(--amber);border-color:var(--amber)}
+.pill.nicht{opacity:.6}
+.list{display:flex;flex-direction:column}
+.item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.item:last-child{border-bottom:0}
+.item:hover{background:var(--bg)}
+.thumb{width:56px;height:56px;border-radius:5px;border:1px solid var(--line);object-fit:cover;background:var(--bg);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px}
+.item .t1{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .t2{font-size:13px;color:var(--mut)}
+.item .stamps{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.item .amt{font-family:Georgia,serif;font-size:18px;text-align:right;white-space:nowrap}
+.empty{text-align:center;padding:36px 12px;color:var(--mut)}
+input.sug,select.sug{background:var(--accbg);border-color:var(--acc)}
+.sel{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line)}
+.sel:last-child{border-bottom:0}
+.sumline{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:15px}
+.sumline b{font-family:Georgia,serif;font-weight:normal;font-size:18px}
+.pack h3{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.steps{margin:8px 0 0;padding-left:20px;color:var(--mut);font-size:14px}
+.steps li{margin:3px 0}
+.overlay{position:fixed;inset:0;background:rgba(20,22,26,.5);z-index:50;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px;-webkit-overflow-scrolling:touch}
+.sheet{background:var(--paper);border-radius:10px;max-width:640px;width:100%;padding:20px 22px 24px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.sheet h3{font-family:Georgia,serif;font-weight:normal;font-size:22px;margin:0 0 12px}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.photos{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.ph{position:relative}
+.ph img{width:84px;height:84px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block;cursor:zoom-in}
+.ph button{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--paper);color:var(--warn);font-size:16px;line-height:1;cursor:pointer}
+.addph{width:84px;height:84px;border:1.5px dashed var(--acc);border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--acc2);font-size:12px;cursor:pointer;text-align:center;gap:2px}
+.addph span{font-size:26px;line-height:1}
+.track{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:6px 0 12px}
+.track fieldset{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0}
+.track legend{font-weight:600;font-size:14px;padding:0 4px}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:36px}
+.actions{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;margin-top:18px}
+.lb{position:fixed;inset:0;background:rgba(10,10,10,.9);z-index:60;overflow:auto;padding:20px;text-align:center}
+.lb img{max-width:100%;margin:0 auto 14px;display:block;background:#fff}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:15px;z-index:80;max-width:90vw;text-align:center}
+.fab{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;box-shadow:0 6px 20px rgba(0,0,0,.2);border-radius:30px;padding:12px 22px;min-height:52px;font-size:16px}
+.result{border:1px solid var(--acc);background:var(--accbg);border-radius:8px;padding:12px 14px;margin-top:12px}
+.result .row{margin-top:8px}
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+table.t td,table.t th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+table.t th{font-size:13px;color:var(--mut);font-weight:600}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+footer{color:var(--mut);font-size:13px;padding:0 0 30px}
+.busy{position:fixed;inset:0;background:rgba(20,22,26,.35);z-index:90;display:flex;align-items:center;justify-content:center}
+.busy div{background:var(--paper);padding:16px 22px;border-radius:8px}
+@media (max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2,.track{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){.fg{grid-template-columns:minmax(0,1fr)}.card{padding:14px}.overlay{padding:0}.sheet{border-radius:0;min-height:100%;padding:16px max(16px,env(safe-area-inset-left)) 40px}.item{grid-template-columns:48px minmax(0,1fr) auto}.thumb{width:48px;height:48px}}
+@media (prefers-reduced-motion:no-preference){.toast{animation:up .25s ease-out}@keyframes up{from{opacity:0;transform:translate(-50%,10px)}}}
+</style>
+</head>
+<body>
+<header class="top wrap">
+  <div class="brand">Belege Gesundheit</div>
+  <div class="sub">Rechnungen sammeln und einreichen: Beihilfe Bayern und Concordia</div>
+  <div class="rule"></div>
+  <nav class="tabs" id="tabs"></nav>
+</header>
+<div id="banner" class="wrap"></div>
+<main class="wrap" id="main"><p class="hint">Lädt …</p><noscript><div class="box warn">JavaScript ist ausgeschaltet. Bitte die Seite in Safari öffnen (nicht in der Dateivorschau).</div></noscript></main>
+<footer class="wrap">Ihre Belege und Fotos bleiben nur in diesem Browser auf diesem Gerät. Es gibt keinen Server und keine Cloud. Die Texterkennung lädt beim ersten Mal ihr Sprachpaket aus dem Internet, die Rechnungen selbst werden nur auf dem Gerät gelesen. Bitte regelmäßig unter „Backup“ sichern.</footer>
+<button class="btn fab" id="fab" type="button">+ Beleg fotografieren</button>
+<input type="file" id="camIn" accept="image/*,application/pdf" multiple hidden>
+<div id="modal"></div>
+<script>
+{
+"use strict";
+/* ================= Grunddaten ================= */
+const VIEWS=[["uebersicht","Übersicht"],["belege","Belege"],["einreichen","Einreichen"],["bescheide","Bescheide"],["einstellungen","Einstellungen"],["backup","Backup"]];
+const KATS=["Arzt","Zahnarzt","Apotheke","Krankenhaus","Labor","Heilmittel / Physio","Hilfsmittel","Optiker","Psychotherapie","Vorsorge","Sonstiges"];
+const ZIEL={bh:{kurz:"Beihilfe",lang:"Beihilfe Bayern (Landesamt für Finanzen)",app:"BeihilfeBayern-App oder BeihilfeOnline im Mitarbeiterservice Bayern"},co:{kurz:"Concordia",lang:"Concordia Krankenversicherungs-AG",app:"Concordia GesundheitsApp"}};
+const STATUS={offen:"offen",eingereicht:"eingereicht",erstattet:"erstattet",abgelehnt:"abgelehnt",nicht:"nicht einreichen"};
+function defState(){return{v:2,belege:[],einreichungen:[],nummern:{},settings:{name:"",personalnr:"",vsnr:"",personen:[{id:"p1",name:"Ich",satz:50}],schwelle:200,fristJahre:3,fristWarnTage:90,theme:""},lern:{praxen:{}}};}
+let S=defState();
+const ui={view:"uebersicht",jahr:new Date().getFullYear(),q:"",filter:"",sel:{bh:null,co:null},anl:{bh:[],co:[]},bem:{bh:"",co:""},result:{bh:null,co:null},form:null};
+const thumbs={};const pageText={};
+
+/* ================= Speicher (IndexedDB, sonst nur Arbeitsspeicher) ================= */
+const store={db:null,ok:false,mem:{kv:{},fotos:{},thumbs:{}}};
+function idbOpen(){return new Promise(res=>{let done=false;const fin=v=>{if(!done){done=true;res(v)}};setTimeout(()=>fin(false),4000);try{const r=indexedDB.open("belege-gesundheit",1);r.onupgradeneeded=()=>{const d=r.result;["kv","fotos","thumbs"].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n)})};r.onsuccess=()=>{store.db=r.result;store.ok=true;fin(true)};r.onerror=()=>fin(false);r.onblocked=()=>fin(false)}catch(e){fin(false)}});}
+function tx(name,mode,fn){if(!store.ok){const m=store.mem[name];return Promise.resolve(fn({get:k=>({result:m[k]}),put:(v,k)=>{m[k]=v},delete:k=>{delete m[k]},getAllKeys:()=>({result:Object.keys(m)}),clear:()=>{for(const k in m)delete m[k]}})).then(r=>r&&typeof r==="object"&&"result" in r?r.result:r)}
+  return new Promise((res,rej)=>{const t=store.db.transaction(name,mode);const st=t.objectStore(name);const r=fn(st);t.oncomplete=()=>res(r&&typeof r==="object"&&"result" in r?r.result:r);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)});}
+const getVal=(name,k)=>tx(name,"readonly",s=>s.get(k));
+const kvGet=k=>getVal("kv",k);
+let saveTimer=null;
+function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{tx("kv","readwrite",s=>s.put(JSON.stringify(S),"state")).catch(()=>toast("Speichern fehlgeschlagen. Bitte Backup erstellen."))},150);}
+function putFoto(id,foto,thumb){thumbs[id]=thumb;return Promise.all([tx("fotos","readwrite",s=>s.put(foto,id)),tx("thumbs","readwrite",s=>s.put(thumb,id))]);}
+function delFoto(id){delete thumbs[id];return Promise.all([tx("fotos","readwrite",s=>s.delete(id)),tx("thumbs","readwrite",s=>s.delete(id))]);}
+const getFoto=id=>getVal("fotos",id);
+
+/* ================= Hilfen ================= */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur=n=>(n==null||isNaN(n))?"–":Number(n).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+const r2=n=>Math.round(n*100)/100;
+function parseBetrag(s){s=String(s==null?"":s).trim().replace(/[€\s]/g,"");if(!s)return null;if(s.indexOf(",")>=0)s=s.replace(/\./g,"").replace(",",".");const n=parseFloat(s);return isNaN(n)?null:r2(n);}
+const fmtB=n=>n==null?"":String(n.toFixed(2)).replace(".",",");
+const fmtD=iso=>{if(!iso)return"–";const p=iso.split("-");return p[2]+"."+p[1]+"."+p[0];};
+const heute=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const jahrOf=b=>parseInt((b.datum||"").slice(0,4),10);
+const person=id=>S.settings.personen.find(p=>p.id===id)||S.settings.personen[0]||{name:"",satz:50};
+const satzOf=b=>{const s=parseFloat(person(b.personId).satz);return isNaN(s)?50:s;};
+const getB=id=>S.belege.find(b=>b.id===id);
+function bhErwartet(b){if(b.bh.status==="nicht")return 0;if(b.bh.status==="erstattet"||b.bh.status==="abgelehnt")return b.bh.betrag||0;return r2(b.betrag*satzOf(b)/100);}
+function coErwartet(b){if(b.co.status==="nicht")return 0;if(b.co.status==="erstattet"||b.co.status==="abgelehnt")return b.co.betrag||0;return r2(Math.max(0,b.betrag-bhErwartet(b)));}
+const erstattet=b=>(b.bh.status==="erstattet"?b.bh.betrag||0:0)+(b.co.status==="erstattet"?b.co.betrag||0:0);
+function fristEnde(b){if(!b.datum)return null;const p=b.datum.split("-").map(Number);return new Date(p[0]+(S.settings.fristJahre||3),p[1]-1,p[2]);}
+function fristTage(b){const f=fristEnde(b);if(!f)return null;const t=new Date();t.setHours(0,0,0,0);return Math.round((f-t)/864e5);}
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600);}
+function busy(on,txt){let b=$("#busy");if(on){if(!b){b=document.createElement("div");b.id="busy";b.className="busy";b.innerHTML="<div></div>";document.body.appendChild(b)}b.firstChild.textContent=txt||"Bitte warten …"}else if(b)b.remove();}
+function pill(z,st){return '<span class="pill '+esc(st)+'">'+ZIEL[z].kurz+": "+esc(STATUS[st]||st)+"</span>";}
+function years(){const y={};S.belege.forEach(b=>{const j=jahrOf(b);if(j)y[j]=1});y[new Date().getFullYear()]=1;return Object.keys(y).map(Number).sort((a,b)=>b-a);}
+function jahrSel(){return '<label class="f">Jahr<select id="jahrSel">'+years().map(y=>'<option'+(y===ui.jahr?" selected":"")+">"+y+"</option>").join("")+"</select></label>";}
+function confirmBox(text,okLabel){return new Promise(res=>{const m=$("#modal");const prev=m.innerHTML;const w=document.createElement("div");w.className="overlay";w.innerHTML='<div class="sheet" style="max-width:440px"><p style="margin-top:0">'+esc(text)+'</p><div class="actions"><button class="btn ghost" data-a="n">Abbrechen</button><button class="btn danger" data-a="y">'+esc(okLabel||"Ja")+"</button></div></div>";document.body.appendChild(w);w.addEventListener("click",e=>{const a=e.target.getAttribute("data-a");if(a){w.remove();res(a==="y")}});});}
+
+/* ================= Bilder ================= */
+function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error("img"));i.src=src;});}
+function toJpeg(src,maxSide,q){return loadImg(src).then(img=>{const w0=img.naturalWidth||img.width,h0=img.naturalHeight||img.height;const sc=Math.min(1,maxSide/Math.max(w0,h0));const c=document.createElement("canvas");c.width=Math.max(1,Math.round(w0*sc));c.height=Math.max(1,Math.round(h0*sc));const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);return{data:c.toDataURL("image/jpeg",q),w:c.width,h:c.height};});}
+async function fotoFromCanvasSrc(src){const full=await toJpeg(src,2000,.78);const th=await toJpeg(full.data,220,.6);const id="f"+uid();await putFoto(id,full,th.data);return id;}
+let pdfjsP=null;
+function loadScript(u){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=u;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+function pdfjs(){if(!pdfjsP){const base="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/";pdfjsP=loadScript(base+"pdf.worker.min.js").then(()=>loadScript(base+"pdf.min.js")).then(()=>{const L=window.pdfjsLib;L.GlobalWorkerOptions.workerSrc=base+"pdf.worker.min.js";return L;}).catch(e=>{pdfjsP=null;throw e;});}return pdfjsP;}
+async function pdfToFotos(file){const L=await pdfjs();const buf=await file.arrayBuffer();const doc=await L.getDocument({data:new Uint8Array(buf),disableWorker:true}).promise;const ids=[];for(let i=1;i<=Math.min(doc.numPages,12);i++){const pg=await doc.getPage(i);const vp0=pg.getViewport({scale:1});const vp=pg.getViewport({scale:1800/Math.max(vp0.width,vp0.height)});const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;const id=await fotoFromCanvasSrc(c.toDataURL("image/jpeg",.85));ids.push(id);
+  try{const tc=await pg.getTextContent();const rows={};tc.items.forEach(it=>{const y=Math.round(it.transform[5]/3);(rows[y]=rows[y]||[]).push(it);});const txt=Object.keys(rows).map(Number).sort((a,b)=>b-a).map(y=>rows[y].sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str).join(" ").replace(/\s+/g," ").trim()).filter(Boolean).join("\n");if(txt.replace(/\s/g,"").length>40)pageText[id]=txt;}catch(e){}}return ids;}
+async function filesToFotos(files){const ids=[];for(const f of files){busy(true,"Foto "+(ids.length+1)+" wird verarbeitet …");try{if(f.type==="application/pdf"||/\.pdf$/i.test(f.name)){ids.push(...await pdfToFotos(f));}else{const u=URL.createObjectURL(f);try{ids.push(await fotoFromCanvasSrc(u));}finally{URL.revokeObjectURL(u);}}}catch(e){toast(/pdf/i.test(f.type)?"PDF konnte nicht gelesen werden. Bitte als Foto oder Bildschirmfoto hinzufügen.":"Foto konnte nicht gelesen werden.");}}busy(false);return ids;}
+
+
+/* ================= Texterkennung (im Browser) ================= */
+let ocrW=null,ocrP=null,ocrProg=null;
+function ocrWorker(){if(!ocrP){ocrP=loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js").then(()=>window.Tesseract.createWorker("deu",1,{logger:m=>{if(ocrProg)ocrProg(m);}})).then(w=>{ocrW=w;return w;}).catch(e=>{ocrP=null;throw e;});}return ocrP;}
+async function prepOcr(dataUrl){const img=await loadImg(dataUrl);const sc=Math.min(1,2200/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*sc);c.height=Math.round(img.naturalHeight*sc);const x=c.getContext("2d");x.drawImage(img,0,0,c.width,c.height);
+  try{const d=x.getImageData(0,0,c.width,c.height),a=d.data;let mn=255,mx=0;for(let i=0;i<a.length;i+=4){const g=(a[i]*.3+a[i+1]*.59+a[i+2]*.11);a[i]=g;if(g<mn)mn=g;if(g>mx)mx=g;}const k=255/Math.max(40,mx-mn);for(let i=0;i<a.length;i+=4){const g=Math.max(0,Math.min(255,(a[i]-mn)*k));a[i]=a[i+1]=a[i+2]=g;}x.putImageData(d,0,0);}catch(e){}
+  return c;}
+async function textOf(fotoId,onProg){if(pageText[fotoId])return pageText[fotoId];const f=await getFoto(fotoId);if(!f)return"";const w=await ocrWorker();ocrProg=onProg;try{const r=await w.recognize(await prepOcr(f.data));return(r&&r.data&&r.data.text)||"";}finally{ocrProg=null;}}
+const norm=s=>String(s||"").toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss").replace(/[^a-z0-9]+/g," ").trim();
+function bigr(s){s=norm(s).replace(/ /g,"");const m={};for(let i=0;i<s.length-1;i++){const k=s.substr(i,2);m[k]=(m[k]||0)+1;}return m;}
+function dice(a,b){const A=bigr(a),B=bigr(b);let n=0,ta=0,tb=0;for(const k in A){ta+=A[k];if(B[k])n+=Math.min(A[k],B[k]);}for(const k in B)tb+=B[k];return ta+tb?2*n/(ta+tb):0;}
+function amounts(line){const out=[];const re=/(\d{1,3}(?:[.\s]\d{3})+|\d+)\s?[,]\s?(\d{2})(?!\d)/g;let m;while((m=re.exec(line))){const v=parseFloat(m[1].replace(/[.\s]/g,"")+"."+m[2]);if(v>0&&v<100000)out.push(v);}
+  const re2=/(\d+)\.(\d{2})\s?(?:€|eur)/gi;while((m=re2.exec(line))){out.push(parseFloat(m[1]+"."+m[2]));}return out;}
+function parseRechnung(text){const lines=String(text||"").split(/\n/).map(l=>l.replace(/\s+/g," ").trim()).filter(l=>l.length>1);const res={};
+  // Betrag
+  const pri=[/rechnungsbetrag|endbetrag|zu zahlen|zahlbetrag|gesamtbetrag|offener betrag|bitte überweisen|zahlbar/i,/gesamt|summe|total|betrag/i];
+  for(const re of pri){for(let i=lines.length-1;i>=0&&res.betrag==null;i--){if(re.test(lines[i])&&!/mwst|ust|steuer|netto|anzahlung|bereits/i.test(lines[i])){let a=amounts(lines[i]);if(!a.length&&lines[i+1])a=amounts(lines[i+1]);if(a.length)res.betrag=a[a.length-1];}}if(res.betrag!=null)break;}
+  if(res.betrag==null){const all=lines.flatMap(amounts);if(all.length)res.betrag=Math.max(...all);}
+  // Datum
+  const today=new Date();const cand=[];lines.forEach((l,i)=>{const re=/\b(\d{1,2})\s?[.\/]\s?(\d{1,2})\s?[.\/]\s?(\d{4}|\d{2})\b/g;let m;while((m=re.exec(l))){let y=+m[3];if(y<100)y+=2000;const d=new Date(y,+m[2]-1,+m[1]);if(d.getMonth()!==+m[2]-1||y<today.getFullYear()-4||d>new Date(today.getTime()+864e5))continue;
+    if(/geb|geboren|geburt/i.test(l))continue;cand.push({d,iso:y+"-"+String(+m[2]).padStart(2,"0")+"-"+String(+m[1]).padStart(2,"0"),p:/rechnungsdatum|datum der rechnung|rechnung vom|re\.?-?datum/i.test(l)?3:/datum/i.test(l)?1:0});}});
+  if(cand.length){cand.sort((a,b)=>b.p-a.p||b.d-a.d);res.datum=cand[0].iso;}
+  // Leistungserbringer
+  const kw=/praxis|dr\.|dr med|zahnarzt|zahnärzt|zahnmedizin|apotheke|klinik|krankenhaus|labor|mvz|physio|therapie|therapeut|optik|orthop|facharzt|medizin|chirurg|radiolog|dermatolog|kardiolog|internist|gynäkolog|frauenarzt|augenarzt|hno|urolog|neurolog|psycholog|heilpraktik|hörgerät|sanitätshaus|ambulanz/i;
+  const bad=/rechnung|patient|herrn|^frau |^herr |datum|seite|tel|fax|iban|bic|straße|strasse|str\.|postfach|konto|steuer|www|@|versicher|leistung|diagnose|goä|goz|betrag|summe|behandlung/i;
+  let best=null,bs=0;lines.slice(0,25).forEach((l,i)=>{if(bad.test(l)||l.length<4||l.length>70)return;const dig=(l.match(/\d/g)||[]).length;if(dig>l.length/4)return;let sc=(kw.test(l)?5:0)+Math.max(0,3-i/4);if(/^[A-ZÄÖÜ][^a-z]*$/.test(l))sc+=.5;if(sc>bs){bs=sc;best=l;}});
+  if(best&&bs>=3)res.leister=best.replace(/^[^A-Za-zÄÖÜäöü]+|[^A-Za-zÄÖÜäöü.)]+$/g,"").trim();
+  // Art
+  const t=text.toLowerCase();res.kat=/apotheke|pzn/.test(t)?"Apotheke":/zahn|goz/.test(t)?"Zahnarzt":/labor/.test(t)?"Labor":/physio|krankengymnastik|ergotherap|logopäd|massage|lymphdrainage/.test(t)?"Heilmittel / Physio":/krankenhaus|klinikum|stationär/.test(t)?"Krankenhaus":/optik|brille|kontaktlinse/.test(t)?"Optiker":/psychotherap/.test(t)?"Psychotherapie":/sanitätshaus|hilfsmittel|hörgerät/.test(t)?"Hilfsmittel":"Arzt";
+  res.marks=strongTokens(text);return res;}
+function strongTokens(text){const t=String(text||"");const out=new Set();let m;
+  const ib=/\bDE\s?\d{2}(?:\s?\d{4}){4}\s?\d{2}\b/gi;while((m=ib.exec(t)))out.add("iban:"+m[0].replace(/\s/g,"").toUpperCase());
+  t.split(/\n/).forEach(l=>{if(/tel|fon|fax/i.test(l)){const re=/[\d][\d\s\/\-()]{5,}\d/g;let k;while((k=re.exec(l))){const d=k[0].replace(/\D/g,"");if(d.length>=6)out.add("tel:"+d.slice(-8));}}
+    const b=/(bsnr|lanr|ik[- ]?nr|institutionskennzeichen)[^\d]{0,12}(\d{7,9})/i.exec(l);if(b)out.add("id:"+b[2]);});
+  const em=/[a-z0-9._-]+@([a-z0-9.-]+\.[a-z]{2,})/gi;while((m=em.exec(t)))out.add("web:"+m[1].toLowerCase());
+  const ww=/www\.([a-z0-9.-]+\.[a-z]{2,})/gi;while((m=ww.exec(t)))out.add("web:"+m[1].toLowerCase());
+  return[...out];}
+function lernMatch(r){const P=S.lern.praxen;let best=null,bs=0;for(const name in P){const e=P[name];let sc=0;(r.marks||[]).forEach(k=>{if(e.marks&&e.marks.includes(k))sc+=3;});
+    if(r.leister){const d=Math.max(dice(r.leister,name),...(e.aliases||[]).map(a=>dice(r.leister,a)));if(d>=.6)sc+=d*5;}
+    if(sc>bs){bs=sc;best=name;}}return bs>=3?best:null;}
+function lernen(lei,kat,personId,scan){const P=S.lern.praxen;const e=P[lei]||(P[lei]={marks:[],aliases:[],n:0});e.kat=kat;e.personId=personId;e.n++;e.last=Date.now();
+  if(scan){(scan.marks||[]).forEach(k=>{if(!e.marks.includes(k))e.marks.push(k);});e.marks=e.marks.slice(-30);if(scan.leister&&norm(scan.leister)!==norm(lei)&&!e.aliases.includes(scan.leister)){e.aliases.push(scan.leister);e.aliases=e.aliases.slice(-10);}}
+  // alte Schreibweisen, die nun unter anderem Namen gelernt sind, zusammenführen
+  if(scan&&scan.learnedAs&&scan.learnedAs!==lei&&P[scan.learnedAs]&&!S.belege.some(b=>b.leister===scan.learnedAs)){const o=P[scan.learnedAs];o.marks.forEach(k=>{if(!e.marks.includes(k))e.marks.push(k);});e.aliases.push(scan.learnedAs,...o.aliases);delete P[scan.learnedAs];}}
+
+/* ================= PDF-Erzeugung (ohne Bibliothek) ================= */
+const WIN={"€":128,"‚":130,"„":132,"…":133,"‘":145,"’":146,"“":147,"”":148,"•":149,"–":150,"—":151};
+function winAnsi(s){let o="";for(const ch of String(s)){const c=ch.codePointAt(0);if(WIN[ch])o+=String.fromCharCode(WIN[ch]);else if(c<128&&c>=32)o+=ch;else if(c>=160&&c<256)o+=ch;else if(c===8239||c===8201)o+=" ";else o+="?";}return o;}
+const HW=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+function tw(s,size,bold){let w=0;for(const ch of winAnsi(s)){const c=ch.charCodeAt(0);w+=(c>=32&&c<127)?HW[c-32]:(c===133?1000:556);}return w*size/1000*(bold?1.07:1);}
+function fit(s,size,maxW,bold){s=String(s||"");if(tw(s,size,bold)<=maxW)return s;while(s.length>1&&tw(s+"…",size,bold)>maxW)s=s.slice(0,-1);return s+"…";}
+const pstr=s=>"("+winAnsi(s).replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)")+")";
+function b64bytes(dataUrl){const b=atob(dataUrl.split(",")[1]);const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
+const lat=s=>{const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i)&255;return u;};
+function makePdf(pages,title){
+  // pages: [{ops:[string], img:{bytes,w,h}|null}]
+  const objs=[];const add=parts=>{objs.push(parts);return objs.length;};
+  add(null);add(null);
+  const F1=add(["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]);
+  const F2=add(["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]);
+  const kids=[];
+  pages.forEach(p=>{let xo="";if(p.img){const im=add(["<< /Type /XObject /Subtype /Image /Width "+p.img.w+" /Height "+p.img.h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+p.img.bytes.length+" >>\nstream\n",p.img.bytes,"\nendstream"]);xo=" /XObject << /Im0 "+im+" 0 R >>";}
+    const content=lat(p.ops.join("\n"));const c=add(["<< /Length "+content.length+" >>\nstream\n",content,"\nendstream"]);
+    kids.push(add(["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 "+F1+" 0 R /F2 "+F2+" 0 R >>"+xo+" >> /Contents "+c+" 0 R >>"]));});
+  objs[0]=["<< /Type /Catalog /Pages 2 0 R >>"];
+  objs[1]=["<< /Type /Pages /Kids ["+kids.map(k=>k+" 0 R").join(" ")+"] /Count "+kids.length+" >>"];
+  const info=add(["<< /Title "+pstr(title)+" /Producer (Belege Gesundheit) >>"]);
+  const chunks=[];let off=0;const push=x=>{const u=typeof x==="string"?lat(x):x;chunks.push(u);off+=u.length;};
+  push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");const offs=[];
+  objs.forEach((parts,i)=>{offs.push(off);push((i+1)+" 0 obj\n");parts.forEach(push);push("\nendobj\n");});
+  const xref=off;let x="xref\n0 "+(objs.length+1)+"\n0000000000 65535 f \n";offs.forEach(o=>{x+=String(o).padStart(10,"0")+" 00000 n \n";});
+  push(x+"trailer\n<< /Size "+(objs.length+1)+" /Root 1 0 R /Info "+info+" 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
+  return new Blob(chunks,{type:"application/pdf"});
+}
+function T(x,y,s,size,bold,rgb){return(rgb?rgb+" rg ":"0.15 0.16 0.17 rg ")+"BT /"+(bold?"F2":"F1")+" "+size+" Tf "+x.toFixed(2)+" "+y.toFixed(2)+" Td "+pstr(s)+" Tj ET";}
+function TR(xr,y,s,size,bold,rgb){return T(xr-tw(s,size,bold),y,s,size,bold,rgb);}
+const L=(x1,y1,x2,y2,w,g)=>(g||"0.24 0.35 0.47")+" RG "+(w||0.6)+" w "+x1+" "+y1+" m "+x2+" "+y2+" l S";
+async function buildPaket(z,belege,anlagen,bem){
+  const st=S.settings,M=50,R=545,date=fmtD(heute());
+  const title=z==="bh"?"Belegliste zum Beihilfeantrag":"Belegliste zur Leistungsabrechnung";
+  const fotoPages=[];belege.forEach(b=>{b.fotos.forEach((f,i)=>fotoPages.push({f,b,i,n:b.fotos.length}));});anlagen.forEach((f,i)=>fotoPages.push({f,anl:true,i,n:anlagen.length}));
+  // Deckblatt(er)
+  const rows=belege.map(b=>({b,erw:z==="bh"?bhErwartet(b):coErwartet(b)}));
+  const perFirst=24,perNext=34;const coverPages=rows.length<=perFirst?1:1+Math.ceil((rows.length-perFirst)/perNext);
+  const total=coverPages+fotoPages.length;const pages=[];
+  const foot=(ops,n)=>{ops.push(L(M,40,R,40,0.4,"0.8 0.8 0.78"));ops.push(T(M,28,(st.name||"")+" · "+title+" vom "+date,8,false,"0.45 0.45 0.43"));ops.push(TR(R,28,"Seite "+n+" von "+total,8,false,"0.45 0.45 0.43"));};
+  const cols=[M,M+52,M+112,M+222,R];
+  const head=(ops,y)=>{ops.push(T(cols[0],y,"Nr.",9,true));ops.push(T(cols[1],y,"Datum",9,true));ops.push(T(cols[2],y,"Person",9,true));ops.push(T(cols[3],y,"Leistungserbringer / Art",9,true));ops.push(TR(R,y,"Rechnungsbetrag",9,true));ops.push(L(M,y-5,R,y-5,0.6));return y-19;};
+  let idx=0;
+  for(let p=0;p<coverPages;p++){const ops=[];let y=790;
+    if(p===0){ops.push(T(M,y,title,18,true,"0.24 0.35 0.47"));y-=20;
+      ops.push(T(M,y,z==="bh"?"an: Landesamt für Finanzen, Beihilfestelle (Bayern)":"an: Concordia Krankenversicherungs-AG, Leistungsabteilung, 30621 Hannover",10));y-=10;ops.push(L(M,y,R,y,1.2));y-=22;
+      const info=[["Antragsteller/in",st.name||"(bitte in den Einstellungen eintragen)"],[z==="bh"?"Personalnummer":"Versicherungsschein-Nr.",(z==="bh"?st.personalnr:st.vsnr)||"–"],["Erstellt am",date],["Anzahl Belege",String(belege.length)+(fotoPages.length?" ("+fotoPages.length+" Seiten Anlagen)":"")]];
+      if(z==="co"){info.push(["Hinweis","Beihilfeberechtigt (Bayern). Erstattung der Restkosten nach Beihilfe."]);info.push(["Bemessungssätze",st.personen.map(x=>x.name+" "+x.satz+" %").join(", ")]);}
+      info.forEach(r=>{ops.push(T(M,y,r[0],10,false,"0.42 0.42 0.4"));ops.push(T(M+130,y,fit(r[1],10,R-M-130),10));y-=15;});
+      if(bem){ops.push(T(M,y,"Bemerkung",10,false,"0.42 0.42 0.4"));ops.push(T(M+130,y,fit(bem,10,R-M-130),10));y-=15;}
+      y-=14;}
+    else{ops.push(T(M,y,title+" (Fortsetzung)",12,true,"0.24 0.35 0.47"));y-=26;}
+    y=head(ops,y);const n=p===0?perFirst:perNext;
+    for(let k=0;k<n&&idx<rows.length;k++,idx++){const b=rows[idx].b;
+      ops.push(T(cols[0],y,b.nr,9.5));ops.push(T(cols[1],y,fmtD(b.datum),9.5));ops.push(T(cols[2],y,fit(person(b.personId).name,9.5,cols[3]-cols[2]-8),9.5));
+      ops.push(T(cols[3],y,fit(b.leister+(b.kat?" · "+b.kat:""),9.5,R-cols[3]-90),9.5));ops.push(TR(R,y,eur(b.betrag),9.5));y-=17;}
+    if(idx>=rows.length){ops.push(L(M,y+11,R,y+11,0.6));y-=4;const sum=r2(belege.reduce((a,b)=>a+b.betrag,0));
+      ops.push(T(cols[3],y,"Summe der Aufwendungen",10.5,true));ops.push(TR(R,y,eur(sum),10.5,true));y-=28;
+      ops.push(T(M,y,"Die Rechnungen folgen als Anlagen in der Reihenfolge dieser Liste, je Seite mit Belegnummer gekennzeichnet.",9,false,"0.42 0.42 0.4"));y-=13;
+      if(z==="bh")ops.push(T(M,y,"Zweitschriften bzw. Rechnungskopien (§ 48 Abs. 3 BayBhV). Originale liegen bei der Antragstellerin bzw. dem Antragsteller vor.",9,false,"0.42 0.42 0.4"));
+      else ops.push(T(M,y,"Rechnungskopien. Bei Bedarf werden Originale bzw. der Beihilfebescheid nachgereicht.",9,false,"0.42 0.42 0.4"));}
+    foot(ops,p+1);pages.push({ops,img:null});}
+  for(let k=0;k<fotoPages.length;k++){const fp=fotoPages[k];busy(true,"PDF: Seite "+(coverPages+k+1)+" von "+total+" …");const foto=await getFoto(fp.f);const ops=[];
+    const lbl=fp.anl?"Anlage "+(fp.i+1)+" von "+fp.n:("Beleg "+fp.b.nr+" · "+fmtD(fp.b.datum)+" · "+fp.b.leister+" · "+eur(fp.b.betrag)+(fp.n>1?" · Blatt "+(fp.i+1)+"/"+fp.n:""));
+    ops.push(T(M,812,fit(lbl,10,R-M),10,true,"0.24 0.35 0.47"));ops.push(L(M,804,R,804,0.6));
+    let img=null;if(foto&&foto.data){const bw=R-M,bh=804-52-10;const sc=Math.min(bw/foto.w,bh/foto.h);const w=foto.w*sc,h=foto.h*sc;const x=M+(bw-w)/2,y=52+(bh-h);ops.push("q "+w.toFixed(2)+" 0 0 "+h.toFixed(2)+" "+x.toFixed(2)+" "+y.toFixed(2)+" cm /Im0 Do Q");img={bytes:b64bytes(foto.data),w:foto.w,h:foto.h};}
+    else ops.push(T(M,700,"(Foto nicht gefunden)",12));
+    foot(ops,coverPages+k+1);pages.push({ops,img});}
+  busy(false);
+  return makePdf(pages,title);
+}
+
+/* ================= Datei ausgeben ================= */
+let dl=null;
+async function teilen(file){try{await navigator.share({files:[file],title:file.name});return true;}catch(e){if(e&&e.name==="AbortError")return true;return false;}}
+async function speichern(blob,name){
+  if(dl){try{await dl.save({filename:name,data:blob});toast("Gespeichert");return;}catch(e){if(e&&e.code==="declined")return;}}
+  try{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);}catch(e){toast("Speichern ist hier nicht möglich.");}
+}
+const canShare=f=>{try{return !!(navigator.canShare&&navigator.canShare({files:[f]}));}catch(e){return false;}};
+
+/* ================= Navigation ================= */
+function nav(){$("#tabs").innerHTML=VIEWS.map(v=>'<a href="#'+v[0]+'" class="'+(ui.view===v[0]?"on":"")+'">'+v[1]+"</a>").join("");}
+function route(){const h=(location.hash||"").slice(1);ui.view=VIEWS.some(v=>v[0]===h)?h:"uebersicht";render();}
+function render(){nav();const f={uebersicht:vUeb,belege:vBelege,einreichen:vEin,bescheide:vBes,einstellungen:vSet,backup:vBackup}[ui.view];$("#main").innerHTML=f();bind();}
+function go(v){if(location.hash==="#"+v)route();else location.hash=v;}
+
+/* ================= Übersicht ================= */
+function vUeb(){
+  const bs=S.belege.filter(b=>jahrOf(b)===ui.jahr);const sum=r2(bs.reduce((a,b)=>a+b.betrag,0));
+  const erst=r2(bs.reduce((a,b)=>a+erstattet(b),0));
+  const lauf=r2(bs.reduce((a,b)=>a+(b.bh.status==="eingereicht"?bhErwartet(b):0)+(b.co.status==="eingereicht"?coErwartet(b):0),0));
+  const offen=r2(bs.reduce((a,b)=>a+(b.bh.status==="offen"?bhErwartet(b):0)+(b.co.status==="offen"?coErwartet(b):0),0));
+  const eigen=r2(Math.max(0,sum-erst-lauf-offen));
+  const bhO=S.belege.filter(b=>b.bh.status==="offen"),coO=S.belege.filter(b=>b.co.status==="offen");
+  const bhSum=r2(bhO.reduce((a,b)=>a+b.betrag,0)),coSum=r2(coO.reduce((a,b)=>a+b.betrag,0));
+  const warn=S.belege.filter(b=>(b.bh.status==="offen")&&fristTage(b)!=null&&fristTage(b)<=S.settings.fristWarnTage).sort((a,b)=>fristTage(a)-fristTage(b));
+  const pct=v=>sum>0?(v/sum*100).toFixed(1):0;
+  let h='<h2>'+(bs.length?eur(sum)+" Gesundheitskosten "+ui.jahr:"Noch keine Belege in "+ui.jahr)+"</h2>";
+  h+='<p class="lead">'+(bs.length?bs.length+" Belege. Davon sind "+eur(erst)+" bereits erstattet, "+eur(lauf)+" laufen gerade und "+eur(offen)+" sind noch nicht eingereicht.":"Fotografieren Sie die erste Rechnung mit dem Knopf unten rechts. Das Tool vergibt die Nummer und rechnet Beihilfe und Concordia-Anteil vor.")+"</p>";
+  h+='<div class="row" style="margin-bottom:14px">'+jahrSel()+"</div>";
+  h+='<div class="kpis"><div class="kpi"><div class="l">Erstattet</div><div class="v">'+eur(erst)+'</div></div><div class="kpi"><div class="l">Eingereicht, ausstehend</div><div class="v">'+eur(lauf)+'</div></div><div class="kpi hi"><div class="l">Noch einzureichen</div><div class="v">'+eur(offen)+'</div></div><div class="kpi"><div class="l">Voraussichtlicher Eigenanteil</div><div class="v">'+eur(eigen)+"</div></div></div>";
+  if(sum>0)h+='<div class="card"><div class="bar"><i style="width:'+pct(erst)+'%;background:var(--ok)"></i><i style="width:'+pct(lauf)+'%;background:var(--acc)"></i><i style="width:'+pct(offen)+'%;background:var(--amber)"></i><i style="width:'+pct(eigen)+'%;background:var(--line)"></i></div><div class="legend"><span><i style="background:var(--ok)"></i>erstattet</span><span><i style="background:var(--acc)"></i>ausstehend</span><span><i style="background:var(--amber)"></i>noch einzureichen</span><span><i style="background:var(--line)"></i>Eigenanteil</span></div></div>';
+  h+='<div class="grid2"><div class="card"><h3>Beihilfe</h3>';
+  if(!bhO.length)h+='<p class="hint">Keine offenen Belege.</p>';
+  else{h+='<div class="sumline"><span>'+bhO.length+" offene Belege</span><b>"+eur(bhSum)+"</b></div>";
+    h+=bhSum>S.settings.schwelle?'<div class="box ok">Über '+eur(S.settings.schwelle)+'. Ein Antrag lohnt sich.</div>':'<div class="box amber">Noch unter Ihrer Sammelschwelle von '+eur(S.settings.schwelle)+". Weiter sammeln, außer eine Frist drängt.</div>";
+    h+='<button class="btn" data-go="einreichen">Beihilfe-Paket erstellen</button>';}
+  h+='</div><div class="card"><h3>Concordia</h3>';
+  if(!coO.length)h+='<p class="hint">Keine offenen Belege.</p>';
+  else h+='<div class="sumline"><span>'+coO.length+" offene Belege</span><b>"+eur(coSum)+'</b></div><p class="hint">Erwarteter Restkostenanteil: '+eur(r2(coO.reduce((a,b)=>a+coErwartet(b),0)))+'</p><button class="btn" data-go="einreichen">Concordia-Paket erstellen</button>';
+  h+="</div></div>";
+  h+='<div class="card"><h3>Fristen</h3>';
+  if(!warn.length)h+='<p class="hint">Keine Frist läuft in den nächsten '+S.settings.fristWarnTage+" Tagen ab. Die Beihilfe muss in Bayern innerhalb von "+S.settings.fristJahre+" Jahren nach Entstehen der Aufwendungen beantragt werden (Art. 96 Abs. 3a BayBG).</p>";
+  else h+='<div class="list">'+warn.map(b=>{const d=fristTage(b);return'<div class="sel" style="grid-template-columns:minmax(0,1fr) auto"><span>'+esc(b.nr)+" · "+fmtD(b.datum)+" · "+esc(b.leister)+'</span><span class="pill abgelehnt">'+(d<0?"Frist abgelaufen":"noch "+d+" Tage")+"</span></div>";}).join("")+"</div>";
+  h+="</div>";
+  const last=S.belege.slice().sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,5);
+  if(last.length)h+='<div class="card"><h3>Zuletzt erfasst</h3><div class="list">'+last.map(itemHtml).join("")+"</div></div>";
+  return h;
+}
+
+/* ================= Belege ================= */
+function itemHtml(b){const t=b.fotos[0]&&thumbs[b.fotos[0]];
+  return'<div class="item" data-edit="'+b.id+'">'+(t?'<img class="thumb" src="'+t+'" alt="">':'<div class="thumb">kein Foto</div>')+
+  '<div><div class="t1">'+esc(b.leister)+'</div><div class="t2">'+esc(b.nr)+" · "+fmtD(b.datum)+(S.settings.personen.length>1?" · "+esc(person(b.personId).name):"")+(b.kat?" · "+esc(b.kat):"")+(b.fotos.length>1?" · "+b.fotos.length+" Fotos":"")+'</div><div class="stamps">'+pill("bh",b.bh.status)+pill("co",b.co.status)+"</div></div>"+
+  '<div class="amt">'+eur(b.betrag)+"</div></div>";}
+function filtered(){const q=ui.q.trim().toLowerCase();return S.belege.filter(b=>{if(jahrOf(b)!==ui.jahr)return false;const f=ui.filter;
+  if(f==="offen"&&!(b.bh.status==="offen"||b.co.status==="offen"))return false;if(f==="lauf"&&!(b.bh.status==="eingereicht"||b.co.status==="eingereicht"))return false;if(f==="fertig"&&(b.bh.status==="offen"||b.co.status==="offen"||b.bh.status==="eingereicht"||b.co.status==="eingereicht"))return false;if(f==="ohnefoto"&&b.fotos.length)return false;
+  if(q&&(b.nr+" "+b.leister+" "+b.kat+" "+(b.bem||"")+" "+person(b.personId).name).toLowerCase().indexOf(q)<0)return false;return true;}).sort((a,b)=>a.datum<b.datum?1:a.datum>b.datum?-1:(b.nr>a.nr?1:-1));}
+function vBelege(){const bs=filtered();const sum=r2(bs.reduce((a,b)=>a+b.betrag,0));
+  let h='<h2>Belege</h2><p class="lead">Antippen zum Ansehen und Bearbeiten. Nummern werden je Jahr fortlaufend vergeben.</p>';
+  h+='<div class="row" style="margin-bottom:14px">'+jahrSel()+'<label class="f">Anzeigen<select id="fSel">'+[["","Alle"],["offen","Noch nicht eingereicht"],["lauf","Eingereicht, ausstehend"],["fertig","Abgeschlossen"],["ohnefoto","Ohne Foto"]].map(o=>'<option value="'+o[0]+'"'+(ui.filter===o[0]?" selected":"")+">"+o[1]+"</option>").join("")+'</select></label><label class="f" style="flex:1 1 200px">Suche<input type="search" id="qIn" value="'+esc(ui.q)+'" placeholder="Praxis, Nummer, Bemerkung …"></label><button class="btn ghost" data-new="1">+ Ohne Foto erfassen</button></div>';
+  h+='<div class="card"><div class="sumline" style="padding-top:0"><span class="hint">'+bs.length+' Belege</span><b>'+eur(sum)+'</b></div><div class="list" id="blist">'+(bs.length?bs.map(itemHtml).join(""):'<div class="empty">Keine Belege für diese Auswahl.</div>')+"</div></div>";
+  return h;}
+
+/* ================= Erfassen / Bearbeiten ================= */
+function nextNr(jahr){S.nummern[jahr]=(S.nummern[jahr]||0)+1;return jahr+"-"+String(S.nummern[jahr]).padStart(2,"0");}
+function openForm(id,fotoIds){const b=id?getB(id):null;
+  ui.form={id:id||null,fotos:b?b.fotos.slice():(fotoIds||[]),added:fotoIds?fotoIds.slice():[],removed:[],touched:new Set(),scan:null,scanning:false};
+  const st=S.settings;const leisters=[...new Set(S.belege.map(x=>x.leister).concat(Object.keys(S.lern.praxen)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"de"));
+  const v=b||{datum:heute(),betrag:null,leister:"",kat:"Arzt",bem:"",personId:st.personen[0].id,bh:{status:"offen"},co:{status:"offen"}};
+  const stOpts=(z,cur)=>Object.keys(STATUS).map(k=>'<option value="'+k+'"'+(cur===k?" selected":"")+">"+STATUS[k]+"</option>").join("");
+  let h='<div class="overlay" id="ov"><div class="sheet"><h3>'+(b?"Beleg "+esc(b.nr):"Neuer Beleg")+"</h3>";
+  h+='<div class="photos" id="phs"></div><div id="scanSt"></div><input type="file" id="addIn" accept="image/*,application/pdf" multiple hidden>';
+  h+='<div class="fg"><label class="f">Rechnungsdatum<input type="date" id="fDat" value="'+esc(v.datum)+'"></label><label class="f">Betrag in €<input type="text" id="fBet" inputmode="decimal" placeholder="0,00" value="'+esc(v.betrag!=null?fmtB(v.betrag):"")+'"></label></div>';
+  h+='<div class="fg"><label class="f">Leistungserbringer<input type="text" id="fLei" list="leiL" value="'+esc(v.leister)+'" placeholder="z. B. Praxis Dr. Huber"><datalist id="leiL">'+leisters.map(l=>"<option>"+esc(l)+"</option>").join("")+'</datalist></label><label class="f">Art<select id="fKat">'+KATS.map(k=>"<option"+(v.kat===k?" selected":"")+">"+k+"</option>").join("")+"</select></label></div>";
+  h+='<div class="fg">'+(st.personen.length>1?'<label class="f">Behandelte Person<select id="fPer">'+st.personen.map(p=>'<option value="'+p.id+'"'+(v.personId===p.id?" selected":"")+">"+esc(p.name)+" ("+p.satz+" %)</option>").join("")+"</select></label>":'<input type="hidden" id="fPer" value="'+st.personen[0].id+'">')+'<label class="f">Bemerkung<input type="text" id="fBem" value="'+esc(v.bem||"")+'" placeholder="optional"></label></div>';
+  h+='<div class="track"><fieldset><legend>Beihilfe</legend>'+(b?'<label class="f">Status<select id="fBhS">'+stOpts("bh",v.bh.status)+'</select></label><label class="f" style="margin-top:8px">Erstatteter Betrag<input type="text" id="fBhB" inputmode="decimal" value="'+esc(v.bh.betrag!=null?fmtB(v.bh.betrag):"")+'"></label>':'<label class="chk"><input type="checkbox" id="fBhC" checked> einreichen</label>')+'<div class="hint" id="bhE"></div></fieldset>';
+  h+='<fieldset><legend>Concordia</legend>'+(b?'<label class="f">Status<select id="fCoS">'+stOpts("co",v.co.status)+'</select></label><label class="f" style="margin-top:8px">Erstatteter Betrag<input type="text" id="fCoB" inputmode="decimal" value="'+esc(v.co.betrag!=null?fmtB(v.co.betrag):"")+'"></label>':'<label class="chk"><input type="checkbox" id="fCoC" checked> einreichen</label>')+'<div class="hint" id="coE"></div></fieldset></div>';
+  h+='<div id="dup"></div><div class="actions"><div>'+(b?'<button class="btn danger" id="fDel">Löschen</button>':"")+'</div><div class="row"><button class="btn ghost" id="fCan">Abbrechen</button><button class="btn" id="fSave">Speichern</button></div></div></div></div>';
+  $("#modal").innerHTML=h;renderPhs();calcHint();
+  $("#addIn").onchange=async e=>{const ids=await filesToFotos([...e.target.files]);e.target.value="";ui.form.fotos.push(...ids);ui.form.added.push(...ids);renderPhs();if(!ui.form.id&&!ui.form.scan)runScan();else scanBtn();};
+  ["fDat","fBet","fLei","fKat","fPer","fBem"].forEach(i=>{const el=$("#"+i);if(!el)return;const t=()=>{ui.form.touched.add(i);el.classList.remove("sug");};el.addEventListener("input",t);el.addEventListener("change",t);});
+  $("#fLei").addEventListener("change",()=>{const e=S.lern.praxen[$("#fLei").value.trim()];if(!e)return;const f=ui.form;if(e.kat&&!f.touched.has("fKat")){$("#fKat").value=e.kat;}if(e.personId&&S.settings.personen.some(p=>p.id===e.personId)&&$("#fPer").tagName==="SELECT")$("#fPer").value=e.personId;calcHint();});
+  ["fBet","fPer","fDat","fLei"].forEach(i=>{const el=$("#"+i);if(el)el.addEventListener("input",calcHint);if(el)el.addEventListener("change",calcHint);});
+  $("#fCan").onclick=closeForm;$("#fSave").onclick=saveForm;if($("#fDel"))$("#fDel").onclick=()=>delBeleg(id);
+  if(!b&&!ui.form.fotos.length)setTimeout(()=>$("#fBet").focus(),50);
+  if(!b&&ui.form.fotos.length)runScan();else scanBtn();
+}
+function scanBtn(){const f=ui.form;if(!f||f.scanning||!f.fotos.length||!$("#scanSt"))return;if(!$("#scanSt").innerHTML)$("#scanSt").innerHTML='<button type="button" class="btn ghost sm" id="scanGo">Rechnung auslesen</button>';const g=$("#scanGo");if(g)g.onclick=()=>{f.touched.clear();runScan();};}
+async function runScan(){const f=ui.form;if(!f||!f.fotos.length||f.scanning)return;f.scanning=true;
+  const show=(t,cls)=>{if(ui.form===f&&$("#scanSt"))$("#scanSt").innerHTML='<div class="box '+(cls||"info")+'">'+t+"</div>";};
+  const prog=m=>{if(m.status==="recognizing text")show("Rechnung wird gelesen … "+Math.round((m.progress||0)*100)+" %");else if(/load|initializ/i.test(m.status||""))show("Texterkennung wird vorbereitet. Beim ersten Mal lädt sie einmalig das deutsche Sprachpaket …");};
+  show("Rechnung wird gelesen …");
+  try{let text=await textOf(f.fotos[0],prog);let r=parseRechnung(text);
+    if(f.fotos.length>1&&(r.betrag==null||!r.leister)){const t2=await textOf(f.fotos[f.fotos.length-1],prog);const r2=parseRechnung(t2);if(r.betrag==null||/summe|gesamt|zu zahlen|rechnungsbetrag/i.test(t2))r.betrag=r2.betrag!=null?r2.betrag:r.betrag;if(!r.datum)r.datum=r2.datum;r.marks=r.marks.concat(r2.marks);text+="\n"+t2;}
+    if(ui.form!==f)return;
+    const known=lernMatch(r);r.learnedAs=known;f.scan=r;
+    const set=(id,val)=>{if(val==null||val===""||f.touched.has(id))return;const el=$("#"+id);if(!el)return;el.value=val;if(el.type!=="hidden")el.classList.add("sug");};
+    set("fDat",r.datum);set("fBet",r.betrag!=null?fmtB(r.betrag):null);
+    if(known){const e=S.lern.praxen[known];set("fLei",known);set("fKat",e.kat);if(e.personId&&S.settings.personen.some(p=>p.id===e.personId))set("fPer",e.personId);}
+    else{set("fLei",r.leister);set("fKat",r.kat);}
+    if(S.settings.personen.length>1){const tn=norm(text);const hit=S.settings.personen.find(p=>p.name.length>2&&tn.indexOf(norm(p.name))>=0);if(hit&&!known)set("fPer",hit.id);}
+    const found=[r.datum&&"Datum",r.betrag!=null&&"Betrag",(known||r.leister)&&"Praxis"].filter(Boolean);
+    show(found.length?"Aus der Rechnung gelesen: "+found.join(", ")+"."+(known?" „"+esc(known)+"“ kenne ich schon.":"")+" Blau hinterlegte Felder bitte prüfen.":"Ich konnte nichts Sicheres lesen. Bitte die Felder von Hand ausfüllen.",found.length?"ok":"amber");
+    calcHint();
+  }catch(e){show("Die Texterkennung konnte nicht geladen werden. Beim ersten Mal braucht sie Internet. Bitte die Felder von Hand ausfüllen.","amber");}
+  finally{f.scanning=false;}}
+function renderPhs(){const f=ui.form;$("#phs").innerHTML=f.fotos.map((id,i)=>'<div class="ph"><img src="'+(thumbs[id]||"")+'" data-zoom="'+id+'" alt="Seite '+(i+1)+'"><button type="button" data-rm="'+i+'" aria-label="Foto entfernen">×</button></div>').join("")+'<label class="addph" for="addIn"><span>+</span>'+(f.fotos.length?"weitere Seite":"Foto / PDF")+"</label>";}
+function calcHint(){const bet=parseBetrag($("#fBet").value);const pid=$("#fPer").value;const p=S.settings.personen.find(x=>x.id===pid)||S.settings.personen[0];
+  if(bet==null){$("#bhE").textContent="";$("#coE").textContent="";}else{const bh=r2(bet*p.satz/100);$("#bhE").textContent="Erwartet "+eur(bh)+" ("+p.satz+" %)";$("#coE").textContent="Erwartet "+eur(r2(bet-bh))+" (Rest)";}
+  const d=$("#fDat").value,l=$("#fLei").value.trim().toLowerCase();const dup=bet!=null&&S.belege.find(x=>x.id!==(ui.form&&ui.form.id)&&x.datum===d&&x.betrag===bet&&x.leister.toLowerCase()===l);
+  $("#dup").innerHTML=dup?'<div class="box amber">Achtung: '+esc(dup.nr)+" hat dasselbe Datum, denselben Betrag und dieselbe Praxis. Doppelt erfasst?</div>":"";}
+async function closeForm(){const f=ui.form;if(f){for(const id of f.added)if(!getB(f.id||"")||!getB(f.id).fotos.includes(id))await delFoto(id);}ui.form=null;$("#modal").innerHTML="";}
+async function saveForm(){const f=ui.form;const datum=$("#fDat").value,bet=parseBetrag($("#fBet").value),lei=$("#fLei").value.trim();
+  if(!datum)return toast("Bitte das Rechnungsdatum eintragen.");if(bet==null||bet<=0)return toast("Bitte den Betrag eintragen.");if(!lei)return toast("Bitte den Leistungserbringer eintragen.");
+  let b=f.id?getB(f.id):null;
+  if(b){const jOld=jahrOf(b);Object.assign(b,{datum,betrag:bet,leister:lei,kat:$("#fKat").value,bem:$("#fBem").value.trim(),personId:$("#fPer").value,fotos:f.fotos.slice()});
+    b.bh.status=$("#fBhS").value;b.bh.betrag=parseBetrag($("#fBhB").value);b.co.status=$("#fCoS").value;b.co.betrag=parseBetrag($("#fCoB").value);
+    if(jOld!==jahrOf(b))toast("Hinweis: Die Nummer "+b.nr+" bleibt erhalten.");}
+  else{b={id:uid(),nr:nextNr(parseInt(datum.slice(0,4),10)),datum,betrag:bet,leister:lei,kat:$("#fKat").value,bem:$("#fBem").value.trim(),personId:$("#fPer").value,fotos:f.fotos.slice(),created:Date.now(),
+    bh:{status:$("#fBhC").checked?"offen":"nicht",betrag:null,einr:null},co:{status:$("#fCoC").checked?"offen":"nicht",betrag:null,einr:null}};S.belege.push(b);}
+  try{lernen(lei,b.kat,b.personId,f.scan);}catch(e){}
+  for(const id of f.removed)await delFoto(id);
+  ui.form=null;$("#modal").innerHTML="";save();ui.jahr=jahrOf(b);render();toast("Beleg "+b.nr+" gespeichert");}
+async function delBeleg(id){const b=getB(id);if(!(await confirmBox("Beleg "+b.nr+" mit allen Fotos löschen? Das lässt sich nicht rückgängig machen.","Löschen")))return;
+  for(const f of b.fotos)await delFoto(f);for(const f of ui.form.added)await delFoto(f);S.belege=S.belege.filter(x=>x.id!==id);ui.form=null;$("#modal").innerHTML="";save();render();toast("Beleg gelöscht");}
+async function zoom(id){const f=await getFoto(id);if(!f)return;const w=document.createElement("div");w.className="lb";w.innerHTML='<img src="'+f.data+'" alt="Rechnung"><button class="btn">Schließen</button>';w.onclick=()=>w.remove();document.body.appendChild(w);}
+
+/* ================= Einreichen ================= */
+function vEin(){let h='<h2>Einreichen</h2><p class="lead">Wählen Sie die Belege. Das Tool erzeugt je Stelle ein PDF mit Belegliste und allen Rechnungsfotos. Dieses PDF laden Sie in der jeweiligen App hoch. Danach hier als eingereicht markieren.</p><div class="grid2">';
+  ["bh","co"].forEach(z=>{const offen=S.belege.filter(b=>b[z].status==="offen").sort((a,b)=>a.datum<b.datum?-1:1);
+    if(ui.sel[z]===null||ui.sel[z].some(id=>!offen.find(b=>b.id===id)))ui.sel[z]=offen.map(b=>b.id);
+    const sel=offen.filter(b=>ui.sel[z].includes(b.id));const sum=r2(sel.reduce((a,b)=>a+b.betrag,0));const erw=r2(sel.reduce((a,b)=>a+(z==="bh"?bhErwartet(b):coErwartet(b)),0));
+    const pages=sel.reduce((a,b)=>a+b.fotos.length,0)+ui.anl[z].length;const ohne=sel.filter(b=>!b.fotos.length).length;
+    h+='<div class="card pack"><h3><span>'+(z==="bh"?"Paket Beihilfe":"Paket Concordia")+'</span><span class="pill">'+offen.length+" offen</span></h3>";
+    if(!offen.length){h+='<p class="hint">Nichts offen. Neue Belege erscheinen hier automatisch.</p></div>';return;}
+    h+='<div class="list">'+offen.map(b=>{const d=fristTage(b);return'<label class="sel"><input type="checkbox" data-sel="'+z+'" value="'+b.id+'"'+(ui.sel[z].includes(b.id)?" checked":"")+'><span><b>'+esc(b.nr)+"</b> "+esc(b.leister)+'<br><span class="hint">'+fmtD(b.datum)+(S.settings.personen.length>1?" · "+esc(person(b.personId).name):"")+(b.fotos.length?"":" · ohne Foto")+(z==="bh"&&d!=null&&d<=S.settings.fristWarnTage?" · Frist "+(d<0?"abgelaufen":d+" Tage"):"")+'</span></span><span class="num">'+eur(b.betrag)+"</span></label>";}).join("")+"</div>";
+    h+='<div class="sumline"><span>Summe '+sel.length+" Belege</span><b>"+eur(sum)+'</b></div><div class="sumline"><span class="hint">Erwartete Erstattung</span><span class="num">'+eur(erw)+"</span></div>";
+    if(z==="bh"&&sel.length&&sum<=S.settings.schwelle)h+='<div class="box amber">Summe unter Ihrer Sammelschwelle von '+eur(S.settings.schwelle)+".</div>";
+    if(ohne)h+='<div class="box warn">'+ohne+" ausgewählte Belege haben kein Foto. Sie stehen dann nur in der Liste.</div>";
+    h+='<label class="f" style="margin-top:8px">Bemerkung auf dem Deckblatt (optional)<input type="text" data-bem="'+z+'" value="'+esc(ui.bem[z])+'"></label>';
+    h+='<div class="hint" style="margin-top:10px">Zusätzliche Anlagen'+(z==="co"?", z. B. Beihilfebescheid":"")+":</div><div class=\"photos\">"+ui.anl[z].map((id,i)=>'<div class="ph"><img src="'+(thumbs[id]||"")+'" data-zoom="'+id+'" alt=""><button type="button" data-rmanl="'+z+":"+i+'">×</button></div>').join("")+'<label class="addph" for="anl_'+z+'"><span>+</span>Anlage</label></div><input type="file" id="anl_'+z+'" data-anl="'+z+'" accept="image/*,application/pdf" multiple hidden>';
+    h+='<p class="hint">'+pages+" Bildseiten plus Deckblatt.</p>";
+    h+='<button class="btn" data-pdf="'+z+'"'+(sel.length?"":" disabled")+">PDF erstellen</button>";
+    const r=ui.result[z];
+    if(r){h+='<div class="result"><b>'+esc(r.name)+'</b><div class="hint">'+(r.blob.size/1048576).toFixed(1).replace(".",",")+" MB · "+r.ids.length+" Belege"+(z==="bh"&&r.blob.size>19*1048576?" · zu groß für BeihilfeOnline (max. 20 MB), bitte aufteilen":"")+'</div><div class="row">'+(canShare(r.file)?'<button class="btn" data-share="'+z+'">Teilen …</button>':"")+'<button class="btn ghost" data-save="'+z+'">Sichern</button><button class="btn ghost" data-open="'+z+'">Ansehen</button></div>';
+      h+='<ol class="steps">'+(z==="bh"?"<li>BeihilfeBayern-App öffnen (oder BeihilfeOnline im Mitarbeiterservice Bayern).</li><li>Neuen Antrag beginnen, beim Hochladen der Belege dieses PDF aus „Dateien“ wählen.</li><li>Absenden und auf „Einreichung erfolgreich“ warten.</li>":"<li>Concordia GesundheitsApp öffnen.</li><li>Rechnung einreichen und dieses PDF aus „Dateien“ hochladen. Falls die App nur Fotos nimmt: die Bildseiten aus dem PDF nutzen oder per Post an Concordia, Leistungsabteilung, 30621 Hannover.</li>")+'</ol><button class="btn" style="margin-top:10px" data-mark="'+z+'">Als eingereicht markieren</button></div>';}
+    h+="</div>";});
+  h+="</div>";return h;}
+async function makePaket(z){const sel=S.belege.filter(b=>b[z].status==="offen"&&ui.sel[z].includes(b.id)).sort((a,b)=>a.datum<b.datum?-1:1);if(!sel.length)return;
+  try{busy(true,"PDF wird erstellt …");const blob=await buildPaket(z,sel,ui.anl[z],ui.bem[z]);const name=(z==="bh"?"Beihilfe":"Concordia")+"_"+heute()+"_"+sel[0].nr+(sel.length>1?"_bis_"+sel[sel.length-1].nr:"")+".pdf";
+    let file;try{file=new File([blob],name,{type:"application/pdf"});}catch(e){file=blob;}
+    ui.result[z]={blob,file,name,ids:sel.map(b=>b.id)};render();}catch(e){busy(false);toast("PDF konnte nicht erstellt werden: "+(e&&e.message||e));}}
+function markEin(z){const r=ui.result[z];if(!r)return;const e={id:uid(),ziel:z,datum:heute(),belegIds:r.ids,summe:r2(r.ids.reduce((a,id)=>a+(getB(id)?getB(id).betrag:0),0)),datei:r.name,status:"eingereicht",anlagen:ui.anl[z].slice()};
+  S.einreichungen.push(e);r.ids.forEach(id=>{const b=getB(id);if(b){b[z].status="eingereicht";b[z].einr=e.id;}});ui.result[z]=null;ui.sel[z]=null;ui.bem[z]="";ui.anl[z]=[];save();render();toast(ZIEL[z].kurz+": "+r.ids.length+" Belege als eingereicht markiert");}
+
+/* ================= Bescheide ================= */
+function vBes(){const list=S.einreichungen.slice().sort((a,b)=>a.datum<b.datum?1:-1);
+  let h='<h2>Bescheide</h2><p class="lead">Wenn ein Bescheid oder eine Abrechnung kommt, tragen Sie hier die erstatteten Beträge ein. Vorgeschlagen sind die erwarteten Werte.</p>';
+  if(!list.length)return h+'<div class="card empty">Noch keine Einreichungen. Pakete erstellen Sie unter „Einreichen“.</div>';
+  h+=list.map(e=>{const bs=e.belegIds.map(getB).filter(Boolean);const done=e.status==="beschieden";const got=r2(bs.reduce((a,b)=>a+(b[e.ziel].status==="erstattet"?b[e.ziel].betrag||0:0),0));
+    let c='<div class="card"><h3>'+ZIEL[e.ziel].kurz+" · eingereicht am "+fmtD(e.datum)+' <span class="pill '+(done?"erstattet":"eingereicht")+'">'+(done?"beschieden":"ausstehend")+"</span></h3>";
+    c+='<table class="t"><thead><tr><th>Beleg</th><th class="num">Rechnung</th><th class="num">'+(done?"Erstattet":"Erstattet laut Bescheid")+"</th></tr></thead><tbody>"+bs.map(b=>{const val=b[e.ziel].betrag!=null&&b[e.ziel].status!=="eingereicht"?b[e.ziel].betrag:(e.ziel==="bh"?bhErwartet(b):coErwartet(b));
+      return"<tr><td>"+esc(b.nr)+" · "+esc(b.leister)+'</td><td class="num">'+eur(b.betrag)+'</td><td class="num">'+(done?eur(b[e.ziel].betrag):'<input type="text" inputmode="decimal" style="max-width:120px;text-align:right" data-bes="'+e.id+'" data-b="'+b.id+'" value="'+fmtB(val)+'">')+"</td></tr>";}).join("")+"</tbody></table>";
+    c+='<div class="sumline"><span>Summe '+eur(e.summe)+(done?"":"")+"</span>"+(done?"<b>"+eur(got)+" erstattet</b>":"")+"</div>";
+    c+='<div class="row">'+(done?'<button class="btn ghost sm" data-reopen="'+e.id+'">Bescheid ändern</button>':'<button class="btn" data-bescheid="'+e.id+'">Bescheid speichern</button>')+'<button class="btn ghost sm" data-undo="'+e.id+'">Einreichung zurücknehmen</button></div></div>';return c;}).join("");
+  return h;}
+function saveBescheid(eid){const e=S.einreichungen.find(x=>x.id===eid);document.querySelectorAll('[data-bes="'+eid+'"]').forEach(inp=>{const b=getB(inp.getAttribute("data-b"));const v=parseBetrag(inp.value);if(!b)return;b[e.ziel].betrag=v==null?0:v;b[e.ziel].status=(v||0)>0?"erstattet":"abgelehnt";});e.status="beschieden";save();render();toast("Bescheid gespeichert");}
+function reopen(eid){const e=S.einreichungen.find(x=>x.id===eid);e.status="eingereicht";e.belegIds.forEach(id=>{const b=getB(id);if(b)b[e.ziel].status="eingereicht";});save();render();}
+async function undoEin(eid){if(!(await confirmBox("Diese Einreichung zurücknehmen? Die Belege werden wieder als offen geführt.","Zurücknehmen")))return;const e=S.einreichungen.find(x=>x.id===eid);e.belegIds.forEach(id=>{const b=getB(id);if(b&&b[e.ziel].einr===eid){b[e.ziel].status="offen";b[e.ziel].betrag=null;b[e.ziel].einr=null;}});S.einreichungen=S.einreichungen.filter(x=>x.id!==eid);save();render();}
+
+/* ================= Einstellungen ================= */
+function vSet(){const st=S.settings;
+  let h='<h2>Einstellungen</h2><p class="lead">Diese Angaben erscheinen auf dem Deckblatt der PDF-Pakete.</p>';
+  h+='<div class="card"><h3>Ihre Angaben</h3><div class="fg"><label class="f">Name<input id="sName" value="'+esc(st.name)+'"></label><label class="f">Personalnummer (Beihilfe)<input id="sPnr" value="'+esc(st.personalnr)+'"></label></div><div class="fg"><label class="f">Versicherungsschein-Nr. Concordia<input id="sVs" value="'+esc(st.vsnr)+'"></label><label class="f">Darstellung<select id="sTheme"><option value="">wie System</option><option value="light"'+(st.theme==="light"?" selected":"")+'>hell</option><option value="dark"'+(st.theme==="dark"?" selected":"")+">dunkel</option></select></label></div></div>";
+  h+='<div class="card"><h3>Personen und Bemessungssätze</h3><p class="hint" style="margin-top:0">Bayern: aktive Beamte 50 %, mit mindestens zwei berücksichtigungsfähigen Kindern 70 %; Ruhestand, Ehegatten 70 %; Kinder 80 %.</p><div id="pers">'+st.personen.map((p,i)=>'<div class="row" style="margin-bottom:8px"><label class="f" style="flex:2 1 160px">Name<input data-pn="'+i+'" value="'+esc(p.name)+'"></label><label class="f" style="flex:1 1 90px">Satz %<input data-ps="'+i+'" inputmode="numeric" value="'+esc(p.satz)+'"></label>'+(st.personen.length>1?'<button class="btn ghost sm" data-pdel="'+i+'">Entfernen</button>':"")+"</div>").join("")+'</div><button class="btn ghost sm" id="pAdd">+ Person</button></div>';
+  h+='<div class="card"><h3>Regeln</h3><div class="fg"><label class="f">Sammelschwelle Beihilfe (€)<input id="sSch" inputmode="decimal" value="'+esc(st.schwelle)+'"></label><label class="f">Antragsfrist Beihilfe (Jahre)<input id="sFr" inputmode="numeric" value="'+esc(st.fristJahre)+'"></label></div><div class="fg"><label class="f">Frist-Warnung ab (Tage vorher)<input id="sFw" inputmode="numeric" value="'+esc(st.fristWarnTage)+'"></label></div>';
+  h+='<ul class="hint" style="padding-left:18px;margin:6px 0 0"><li>Frist: Beihilfe nur, wenn sie innerhalb von drei Jahren nach Entstehen der Aufwendungen beantragt wird (Art. 96 Abs. 3a BayBG, Fassung ab 1.1.2026).</li><li>Rechnungskopien genügen (§ 48 Abs. 3 BayBhV). BeihilfeOnline nimmt PDF, JPG und PNG, höchstens 20 Dateien und 20 MB.</li><li>Eine 200-€-Mindestsumme habe ich im aktuellen Gesetzestext nicht gefunden. Die Schwelle ist hier nur Ihre eigene Sammelgrenze.</li><li>Concordia verlangt auf jedem Beleg den Namen der behandelten Person und, außer bei Zahnarzt, Labor, Röntgen, die Diagnose. Arzneimittel nur mit Rezept und PZN.</li></ul><p class="hint">Ohne Gewähr. Maßgeblich sind Beihilfestelle und Versicherungsbedingungen.</p></div>';
+  h+='<button class="btn" id="sSave">Einstellungen speichern</button>';return h;}
+function saveSet(){const st=S.settings;st.name=$("#sName").value.trim();st.personalnr=$("#sPnr").value.trim();st.vsnr=$("#sVs").value.trim();st.theme=$("#sTheme").value;
+  document.querySelectorAll("[data-pn]").forEach(i=>{st.personen[+i.getAttribute("data-pn")].name=i.value.trim()||"Person";});
+  document.querySelectorAll("[data-ps]").forEach(i=>{const v=parseFloat(i.value);st.personen[+i.getAttribute("data-ps")].satz=isNaN(v)?50:Math.min(100,Math.max(0,v));});
+  const sc=parseBetrag($("#sSch").value);st.schwelle=sc==null?0:sc;const fr=parseInt($("#sFr").value,10);st.fristJahre=fr>0?fr:3;const fw=parseInt($("#sFw").value,10);st.fristWarnTage=fw>=0?fw:90;
+  applyTheme();save();render();toast("Gespeichert");}
+function applyTheme(){const t=S.settings.theme;if(t)document.documentElement.setAttribute("data-theme",t);else if(!document.documentElement.hasAttribute("data-theme-host"))document.documentElement.removeAttribute("data-theme");}
+
+/* ================= Backup ================= */
+function vBackup(){const n=S.belege.reduce((a,b)=>a+b.fotos.length,0);
+  let h='<h2>Backup</h2><p class="lead">Alles liegt nur in diesem Browser. Ein Backup enthält alle Belege und Fotos in einer Datei. Damit sichern Sie die Daten und übertragen sie z. B. vom iPhone auf den Mac.</p>';
+  h+='<div class="card"><h3>Speicherstand</h3><p>'+S.belege.length+" Belege, "+n+" Fotos, "+S.einreichungen.length+' Einreichungen.</p><p class="hint" id="quota"></p>'+(store.ok?"":'<div class="box warn">Dieser Browser erlaubt hier kein dauerhaftes Speichern. Änderungen gehen beim Schließen verloren. Bitte Backup erstellen.</div>')+"</div>";
+  h+='<div class="card"><h3>Sichern und Wiederherstellen</h3><div class="row"><button class="btn" id="bExp">Backup erstellen</button><label class="btn ghost" for="bImp">Backup einlesen …</label><input type="file" id="bImp" accept=".json,application/json" hidden></div><p class="hint">Beim Einlesen werden die Daten hier durch das Backup ersetzt.</p><p class="hint">Zuletzt gesichert: '+(S.lastBackup?new Date(S.lastBackup).toLocaleString("de-DE"):"noch nie")+"</p></div>";
+  h+='<div class="card"><h3>Tabelle</h3><p class="hint" style="margin-top:0">Alle Belege als CSV für Numbers oder Excel, ohne Fotos.</p><button class="btn ghost" id="bCsv">CSV exportieren</button></div>';
+  h+='<div class="card"><h3>Alles löschen</h3><button class="btn danger" id="bDel">Alle Daten auf diesem Gerät löschen</button></div>';return h;}
+async function exportBackup(){busy(true,"Backup wird erstellt …");try{const ids=S.belege.flatMap(b=>b.fotos).concat(S.einreichungen.flatMap(e=>e.anlagen||[]));const fotos={};for(const id of ids){const f=await getFoto(id);if(f)fotos[id]={f,t:thumbs[id]||""};}
+  S.lastBackup=Date.now();save();$("#banner").innerHTML="";const blob=new Blob([JSON.stringify({app:"belege-gesundheit",version:2,exportiert:new Date().toISOString(),state:S,fotos})],{type:"application/json"});busy(false);
+  const name="Belege-Backup_"+heute()+".json";let file;try{file=new File([blob],name,{type:"application/json"});}catch(e){}
+  if(file&&canShare(file)&&!dl){if(await teilen(file))return;}await speichern(blob,name);}catch(e){busy(false);toast("Backup fehlgeschlagen");}}
+async function importBackup(file){try{busy(true,"Backup wird eingelesen …");const d=JSON.parse(await file.text());busy(false);let st=d.state||d;
+  if(!st||!Array.isArray(st.belege))throw new Error("Kein gültiges Backup");
+  if(!(await confirmBox("Backup mit "+st.belege.length+" Belegen einlesen? Die aktuellen Daten hier werden ersetzt.","Einlesen")))return;
+  busy(true,"Fotos werden übernommen …");await tx("fotos","readwrite",s=>s.clear());await tx("thumbs","readwrite",s=>s.clear());for(const k in thumbs)delete thumbs[k];
+  if(st.v!==2)st=migrateV1(st);else{for(const id in(d.fotos||{}))await putFoto(id,d.fotos[id].f,d.fotos[id].t);}
+  S=Object.assign(defState(),st);S.settings=Object.assign(defState().settings,st.settings||{});if(!S.lern||!S.lern.praxen)S.lern={praxen:{}};save();busy(false);render();toast("Backup eingelesen");}catch(e){busy(false);toast("Einlesen fehlgeschlagen: "+(e.message||e));}}
+function migrateV1(o){// altes Format des Entwurfs (Fotos als Data-URL im Beleg)
+  const n=defState();n.nummern=o.nummern||{};const satz=o.settings&&o.settings.satz||50;n.settings.personen[0].satz=satz;
+  const map={offen:"offen",eingereicht:"eingereicht",erstattet:"erstattet",nichtfaehig:"abgelehnt",entfallen:"nicht"};
+  o.belege.forEach(b=>{const fotos=[];(b.photos||[]).forEach(p=>{const id="f"+uid();fotos.push(id);loadImg(p.full).then(i=>putFoto(id,{data:p.full,w:i.naturalWidth,h:i.naturalHeight},p.thumb||p.full));});
+    n.belege.push({id:b.id||uid(),nr:b.nr,datum:b.datum,betrag:b.betrag,leister:b.leister||"",kat:b.kat||"",bem:b.bemerkung||"",personId:"p1",fotos,created:Date.now(),bh:{status:map[b.bh&&b.bh.status]||"offen",betrag:b.bh&&b.bh.status==="erstattet"?b.bh.betrag:null,einr:null},co:{status:map[b.co&&b.co.status]||"offen",betrag:b.co&&b.co.status==="erstattet"?b.co.betrag:null,einr:null}});});return n;}
+function exportCsv(){const q=s=>'"'+String(s==null?"":s).replace(/"/g,'""')+'"';const rows=[["Nr","Datum","Person","Leistungserbringer","Art","Betrag","Beihilfe Status","Beihilfe Betrag","Concordia Status","Concordia Betrag","Bemerkung"]];
+  S.belege.slice().sort((a,b)=>a.nr<b.nr?-1:1).forEach(b=>rows.push([b.nr,fmtD(b.datum),person(b.personId).name,b.leister,b.kat,fmtB(b.betrag),STATUS[b.bh.status],b.bh.betrag!=null?fmtB(b.bh.betrag):"",STATUS[b.co.status],b.co.betrag!=null?fmtB(b.co.betrag):"",b.bem||""]));
+  speichern(new Blob(["﻿"+rows.map(r=>r.map(q).join(";")).join("\r\n")],{type:"text/csv"}),"Belege_"+heute()+".csv");}
+async function wipe(){if(!(await confirmBox("Wirklich alle Belege, Fotos und Einstellungen auf diesem Gerät löschen?","Alles löschen")))return;await tx("fotos","readwrite",s=>s.clear());await tx("thumbs","readwrite",s=>s.clear());for(const k in thumbs)delete thumbs[k];S=defState();save();render();toast("Alle Daten gelöscht");}
+
+/* ================= Ereignisse ================= */
+function bind(){const m=$("#main");
+  const js=$("#jahrSel");if(js)js.onchange=e=>{ui.jahr=+e.target.value;render();};
+  const fs=$("#fSel");if(fs)fs.onchange=e=>{ui.filter=e.target.value;render();};
+  const qi=$("#qIn");if(qi)qi.oninput=e=>{ui.q=e.target.value;const bs=filtered();$("#blist").innerHTML=bs.length?bs.map(itemHtml).join(""):'<div class="empty">Keine Belege für diese Auswahl.</div>';};
+  m.querySelectorAll("[data-anl]").forEach(i=>i.onchange=async e=>{const z=i.getAttribute("data-anl");const ids=await filesToFotos([...e.target.files]);ui.anl[z].push(...ids);ui.result[z]=null;render();});
+  m.querySelectorAll("[data-bem]").forEach(i=>i.oninput=()=>{ui.bem[i.getAttribute("data-bem")]=i.value;});
+  if(ui.view==="einstellungen"){$("#sSave").onclick=saveSet;$("#pAdd").onclick=()=>{saveSetSilently();S.settings.personen.push({id:"p"+uid(),name:"Person "+(S.settings.personen.length+1),satz:70});save();render();};}
+  if(ui.view==="backup"){$("#bExp").onclick=exportBackup;$("#bImp").onchange=e=>{if(e.target.files[0])importBackup(e.target.files[0]);e.target.value="";};$("#bCsv").onclick=exportCsv;$("#bDel").onclick=wipe;
+    if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(q=>{const el=$("#quota");if(el)el.textContent="Belegt etwa "+(q.usage/1048576).toFixed(1).replace(".",",")+" MB von verfügbaren "+(q.quota/1073741824).toFixed(1).replace(".",",")+" GB.";}).catch(()=>{});}
+}
+function saveSetSilently(){document.querySelectorAll("[data-pn]").forEach(i=>{S.settings.personen[+i.getAttribute("data-pn")].name=i.value.trim()||"Person";});document.querySelectorAll("[data-ps]").forEach(i=>{const v=parseFloat(i.value);S.settings.personen[+i.getAttribute("data-ps")].satz=isNaN(v)?50:v;});}
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-edit],[data-go],[data-new],[data-zoom],[data-rm],[data-pdf],[data-share],[data-save],[data-open],[data-mark],[data-bescheid],[data-reopen],[data-undo],[data-rmanl],[data-pdel]");if(!t)return;
+  const a=n=>t.getAttribute(n);
+  if(t.hasAttribute("data-zoom")){e.preventDefault();return zoom(a("data-zoom"));}
+  if(t.hasAttribute("data-rm")){const i=+a("data-rm");const id=ui.form.fotos.splice(i,1)[0];if(ui.form.added.includes(id)){ui.form.added=ui.form.added.filter(x=>x!==id);delFoto(id);}else ui.form.removed.push(id);return renderPhs();}
+  if(t.hasAttribute("data-edit"))return openForm(a("data-edit"));
+  if(t.hasAttribute("data-go"))return go(a("data-go"));
+  if(t.hasAttribute("data-new"))return openForm(null,[]);
+  if(t.hasAttribute("data-pdf"))return makePaket(a("data-pdf"));
+  if(t.hasAttribute("data-share")){const r=ui.result[a("data-share")];if(!(await teilen(r.file)))toast("Teilen nicht möglich. Bitte „Sichern“ nutzen.");return;}
+  if(t.hasAttribute("data-save")){const r=ui.result[a("data-save")];return speichern(r.blob,r.name);}
+  if(t.hasAttribute("data-open")){const r=ui.result[a("data-open")];const u=URL.createObjectURL(r.blob);const w=window.open(u,"_blank");if(!w)speichern(r.blob,r.name);return;}
+  if(t.hasAttribute("data-mark"))return markEin(a("data-mark"));
+  if(t.hasAttribute("data-bescheid"))return saveBescheid(a("data-bescheid"));
+  if(t.hasAttribute("data-reopen"))return reopen(a("data-reopen"));
+  if(t.hasAttribute("data-undo"))return undoEin(a("data-undo"));
+  if(t.hasAttribute("data-rmanl")){const p=a("data-rmanl").split(":");const id=ui.anl[p[0]].splice(+p[1],1)[0];delFoto(id);ui.result[p[0]]=null;return render();}
+  if(t.hasAttribute("data-pdel")){saveSetSilently();const i=+a("data-pdel");const p=S.settings.personen[i];if(S.belege.some(b=>b.personId===p.id))return toast("Diese Person hat noch Belege.");S.settings.personen.splice(i,1);save();return render();}
+});
+document.addEventListener("change",e=>{const t=e.target;if(t.hasAttribute&&t.hasAttribute("data-sel")){const z=t.getAttribute("data-sel");const set=new Set(ui.sel[z]);if(t.checked)set.add(t.value);else set.delete(t.value);ui.sel[z]=[...set];ui.result[z]=null;const y=window.scrollY;render();window.scrollTo(0,y);}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){if($(".lb"))$(".lb").remove();else if(ui.form)closeForm();}});
+$("#fab").onclick=()=>$("#camIn").click();
+$("#camIn").onchange=async e=>{const files=[...e.target.files];e.target.value="";if(!files.length)return;const ids=await filesToFotos(files);openForm(null,ids);};
+window.addEventListener("hashchange",route);
+
+/* ================= Start ================= */
+(async()=>{
+  const ok=await idbOpen();
+  if(ok){try{const raw=await kvGet("state");if(raw){const st=JSON.parse(raw);S=Object.assign(defState(),st);S.settings=Object.assign(defState().settings,st.settings||{});if(!S.lern||!S.lern.praxen)S.lern={praxen:{}};}
+      const keys=await tx("thumbs","readonly",s=>s.getAllKeys());for(const k of(keys||[])){thumbs[k]=await getVal("thumbs",k);}}catch(e){toast("Gespeicherte Daten konnten nicht gelesen werden.");}
+    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});}
+  else $("#banner").innerHTML='<div class="box warn">Dieser Browser erlaubt hier kein dauerhaftes Speichern. Sie können alles ausprobieren, aber nach dem Schließen ist es weg. Bitte unter „Backup“ sichern.</div>';
+  if(document.documentElement.hasAttribute("data-theme"))document.documentElement.setAttribute("data-theme-host","");
+  applyTheme();route();
+  const due=S.belege.length>0&&(!S.lastBackup||Date.now()-S.lastBackup>30*864e5);
+  if(due&&ok)$("#banner").innerHTML='<div class="box info">Letztes Backup '+(S.lastBackup?"ist über 30 Tage alt":"fehlt noch")+'. <a href="#backup">Jetzt sichern</a></div>';
+  try{if(window.claude&&window.claude.use){window.claude.use("downloads").then(d=>{dl=d;if(ui.view==="einreichen"||ui.view==="backup")render();}).catch(()=>{});}}catch(e){}
+})();
+}
+</script>
+</body>
+</html>
