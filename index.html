@@ -146,10 +146,10 @@ const VIEWS=[["uebersicht","Übersicht"],["belege","Belege"],["einreichen","Einr
 const KATS=["Arzt","Zahnarzt","Apotheke","Krankenhaus","Labor","Heilmittel / Physio","Hilfsmittel","Optiker","Psychotherapie","Vorsorge","Sonstiges"];
 const ZIEL={bh:{kurz:"Beihilfe",lang:"Beihilfe Bayern (Landesamt für Finanzen)",app:"BeihilfeBayern-App oder BeihilfeOnline im Mitarbeiterservice Bayern"},co:{kurz:"Concordia",lang:"Concordia Krankenversicherungs-AG",app:"Concordia GesundheitsApp"}};
 const STATUS={offen:"offen",eingereicht:"eingereicht",erstattet:"erstattet",abgelehnt:"abgelehnt",nicht:"nicht einreichen"};
-function defState(){return{v:2,belege:[],einreichungen:[],nummern:{},settings:{name:"",personalnr:"",vsnr:"",personen:[{id:"p1",name:"Ich",satz:50}],schwelle:200,fristJahre:3,fristWarnTage:90,theme:""},lern:{praxen:{}}};}
+function defState(){return{v:2,belege:[],einreichungen:[],nummern:{},settings:{name:"",personalnr:"",vsnr:"",personen:[{id:"p1",name:"Ich",satz:50}],schwelle:200,fristJahre:3,fristWarnTage:90,theme:""},lern:{praxen:{}},rezepte:[]};}
 let S=defState();
 const ui={view:"uebersicht",jahr:new Date().getFullYear(),q:"",filter:"",sel:{bh:null,co:null},anl:{bh:[],co:[]},bem:{bh:"",co:""},result:{bh:null,co:null},form:null};
-const thumbs={};const pageText={};
+const thumbs={};const pageText={};const ocrSrc={};
 
 /* ================= Speicher (IndexedDB, sonst nur Arbeitsspeicher) ================= */
 const store={db:null,ok:false,mem:{kv:{},fotos:{},thumbs:{}}};
@@ -197,40 +197,88 @@ async function fotoFromCanvasSrc(src){const full=await toJpeg(src,2000,.78);cons
 let pdfjsP=null;
 function loadScript(u){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=u;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
 function pdfjs(){if(!pdfjsP){const base="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/";pdfjsP=loadScript(base+"pdf.worker.min.js").then(()=>loadScript(base+"pdf.min.js")).then(()=>{const L=window.pdfjsLib;L.GlobalWorkerOptions.workerSrc=base+"pdf.worker.min.js";return L;}).catch(e=>{pdfjsP=null;throw e;});}return pdfjsP;}
-async function pdfToFotos(file){const L=await pdfjs();const buf=await file.arrayBuffer();const doc=await L.getDocument({data:new Uint8Array(buf),disableWorker:true}).promise;const ids=[];for(let i=1;i<=Math.min(doc.numPages,12);i++){const pg=await doc.getPage(i);const vp0=pg.getViewport({scale:1});const vp=pg.getViewport({scale:1800/Math.max(vp0.width,vp0.height)});const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;const id=await fotoFromCanvasSrc(c.toDataURL("image/jpeg",.85));ids.push(id);
+async function pdfToFotos(file){const L=await pdfjs();const buf=await file.arrayBuffer();const doc=await L.getDocument({data:new Uint8Array(buf),disableWorker:true}).promise;const ids=[];for(let i=1;i<=Math.min(doc.numPages,12);i++){const pg=await doc.getPage(i);const vp0=pg.getViewport({scale:1});const vp=pg.getViewport({scale:1800/Math.max(vp0.width,vp0.height)});const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;const id=await fotoFromCanvasSrc(c.toDataURL("image/jpeg",.85));ids.push(id);ocrSrc[id]={pdf:pg,w:vp0.width,h:vp0.height};
   try{const tc=await pg.getTextContent();const rows={};tc.items.forEach(it=>{const y=Math.round(it.transform[5]/3);(rows[y]=rows[y]||[]).push(it);});const txt=Object.keys(rows).map(Number).sort((a,b)=>b-a).map(y=>rows[y].sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str).join(" ").replace(/\s+/g," ").trim()).filter(Boolean).join("\n");if(txt.replace(/\s/g,"").length>40)pageText[id]=txt;}catch(e){}}return ids;}
-async function filesToFotos(files){const ids=[];for(const f of files){busy(true,"Foto "+(ids.length+1)+" wird verarbeitet …");try{if(f.type==="application/pdf"||/\.pdf$/i.test(f.name)){ids.push(...await pdfToFotos(f));}else{const u=URL.createObjectURL(f);try{ids.push(await fotoFromCanvasSrc(u));}finally{URL.revokeObjectURL(u);}}}catch(e){toast(/pdf/i.test(f.type)?"PDF konnte nicht gelesen werden. Bitte als Foto oder Bildschirmfoto hinzufügen.":"Foto konnte nicht gelesen werden.");}}busy(false);return ids;}
+async function filesToFotos(files){const ids=[];for(const f of files){busy(true,"Foto "+(ids.length+1)+" wird verarbeitet …");try{if(f.type==="application/pdf"||/\.pdf$/i.test(f.name)){ids.push(...await pdfToFotos(f));}else{const u=URL.createObjectURL(f);try{const id=await fotoFromCanvasSrc(u);ids.push(id);ocrSrc[id]={file:f};}finally{URL.revokeObjectURL(u);}}}catch(e){toast(/pdf/i.test(f.type)?"PDF konnte nicht gelesen werden. Bitte als Foto oder Bildschirmfoto hinzufügen.":"Foto konnte nicht gelesen werden.");}}busy(false);return ids;}
 
 
 /* ================= Texterkennung (im Browser) ================= */
 let ocrW=null,ocrP=null,ocrProg=null;
 function ocrWorker(){if(!ocrP){ocrP=loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js").then(()=>window.Tesseract.createWorker("deu",1,{logger:m=>{if(ocrProg)ocrProg(m);}})).then(w=>{ocrW=w;return w;}).catch(e=>{ocrP=null;throw e;});}return ocrP;}
-async function prepOcr(dataUrl){const img=await loadImg(dataUrl);const sc=Math.min(1,2200/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*sc);c.height=Math.round(img.naturalHeight*sc);const x=c.getContext("2d");x.drawImage(img,0,0,c.width,c.height);
-  try{const d=x.getImageData(0,0,c.width,c.height),a=d.data;let mn=255,mx=0;for(let i=0;i<a.length;i+=4){const g=(a[i]*.3+a[i+1]*.59+a[i+2]*.11);a[i]=g;if(g<mn)mn=g;if(g>mx)mx=g;}const k=255/Math.max(40,mx-mn);for(let i=0;i<a.length;i+=4){const g=Math.max(0,Math.min(255,(a[i]-mn)*k));a[i]=a[i+1]=a[i+2]=g;}x.putImageData(d,0,0);}catch(e){}
-  return c;}
-async function textOf(fotoId,onProg){if(pageText[fotoId])return pageText[fotoId];const f=await getFoto(fotoId);if(!f)return"";const w=await ocrWorker();ocrProg=onProg;try{const r=await w.recognize(await prepOcr(f.data));return(r&&r.data&&r.data.text)||"";}finally{ocrProg=null;}}
+async function ocrCanvasOf(fotoId){const src=ocrSrc[fotoId];
+  if(src&&src.pdf){const sc=Math.min(3600/Math.max(src.w,src.h),2480/src.w);const vp=src.pdf.getViewport({scale:sc});const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);await src.pdf.render({canvasContext:x,viewport:vp}).promise;return c;}
+  let img;if(src&&src.file){const u=URL.createObjectURL(src.file);try{img=await loadImg(u);}finally{setTimeout(()=>URL.revokeObjectURL(u),1000);}}else{const f=await getFoto(fotoId);if(!f)return null;img=await loadImg(f.data);}
+  const w0=img.naturalWidth,h0=img.naturalHeight;const sc=Math.min(2.2,2600/Math.min(w0,h0),3600/Math.max(w0,h0));const c=document.createElement("canvas");c.width=Math.round(w0*sc);c.height=Math.round(h0*sc);const x=c.getContext("2d");x.imageSmoothingQuality="high";x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);return c;}
+function grayOf(c){const x=c.getContext("2d");const d=x.getImageData(0,0,c.width,c.height),a=d.data,g=new Uint8ClampedArray(c.width*c.height);for(let i=0,j=0;i<a.length;i+=4,j++)g[j]=(a[i]*77+a[i+1]*151+a[i+2]*28)>>8;return g;}
+function toCanvas(g,w,h){const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");const d=x.createImageData(w,h),a=d.data;for(let j=0,i=0;j<g.length;j++,i+=4){a[i]=a[i+1]=a[i+2]=g[j];a[i+3]=255;}x.putImageData(d,0,0);return c;}
+function grayCanvas(c){return toCanvas(grayOf(c),c.width,c.height);}
+function adaptiveBin(c){// Bradley-Roth: gleicht Schatten und ungleichmäßiges Licht aus
+  const w=c.width,h=c.height,g=grayOf(c);const I=new Float64Array((w+1)*(h+1));for(let y=0;y<h;y++){let rs=0;for(let x=0;x<w;x++){rs+=g[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+rs;}}
+  const r=Math.max(8,Math.round(Math.max(w,h)/40)),T=0.15,o=new Uint8ClampedArray(w*h);
+  for(let y=0;y<h;y++){const y1=Math.max(0,y-r),y2=Math.min(h-1,y+r);for(let x=0;x<w;x++){const x1=Math.max(0,x-r),x2=Math.min(w-1,x+r);const cnt=(x2-x1+1)*(y2-y1+1);const sum=I[(y2+1)*(w+1)+x2+1]-I[y1*(w+1)+x2+1]-I[(y2+1)*(w+1)+x1]+I[y1*(w+1)+x1];o[y*w+x]=g[y*w+x]*cnt<=sum*(1-T)?0:255;}}
+  return toCanvas(o,w,h);}
+function rot(c,deg){const o=document.createElement("canvas");const s=deg%180!==0;o.width=s?c.height:c.width;o.height=s?c.width:c.height;const x=o.getContext("2d");x.translate(o.width/2,o.height/2);x.rotate(deg*Math.PI/180);x.drawImage(c,-c.width/2,-c.height/2);return o;}
+async function ocrPass(w,canvas,psm){await w.setParameters({tessedit_pageseg_mode:String(psm),preserve_interword_spaces:"1",user_defined_dpi:"300"});const r=await w.recognize(canvas);const d=(r&&r.data)||{};return{text:rowsText(d)||d.text||"",conf:d.confidence||0};}
+function rowsText(d){// Wörter nach sichtbaren Zeilen ordnen, damit Tabellenzeilen (Text … Betrag) zusammenbleiben
+  const ws=(d.words||[]).filter(w=>w.text&&w.text.trim()&&w.bbox);if(ws.length<5)return"";
+  const hs=ws.map(w=>w.bbox.y1-w.bbox.y0).sort((a,b)=>a-b);const tol=Math.max(6,hs[Math.floor(hs.length/2)]*.55);
+  const items=ws.map(w=>({t:w.text.trim(),x:w.bbox.x0,x1:w.bbox.x1,y:(w.bbox.y0+w.bbox.y1)/2})).sort((a,b)=>a.y-b.y);
+  const rows=[];items.forEach(it=>{const r=rows.find(r=>Math.abs(r.y-it.y)<tol);if(r){r.w.push(it);r.y=(r.y*r.n+it.y)/(r.n+1);r.n++;}else rows.push({y:it.y,n:1,w:[it]});});
+  return rows.sort((a,b)=>a.y-b.y).map(r=>{const w=r.w.sort((a,b)=>a.x-b.x);let o="";w.forEach((it,i)=>{if(i){const gap=it.x-w[i-1].x1;o+=gap>tol*3?"   ":" ";}o+=it.t;});return o;}).join("\n");}
+function scoreOf(t,conf){const r=parseRechnung(t);const letters=(t.match(/[A-Za-zÄÖÜäöüß]{3,}/g)||[]).length;return(r.betrag!=null?40:0)+(r.datum?30:0)+(r.leister?20:0)+Math.min(letters,150)/5+conf/10;}
+async function textOf(fotoId,onProg,onStage){if(pageText[fotoId])return pageText[fotoId];const base=await ocrCanvasOf(fotoId);if(!base)return"";const w=await ocrWorker();ocrProg=onProg;
+  const stage=t=>{if(onStage)onStage(t);};
+  try{let best={text:"",score:-1};const tryP=async(label,canvas,psm)=>{stage(label);const r=await ocrPass(w,canvas,psm);const sc=scoreOf(r.text,r.conf);if(sc>best.score)best={text:r.text,score:sc,label};return sc;};
+    const gray=grayCanvas(base);
+    let sc=await tryP("Durchgang 1",gray,3);
+    if(sc<90){const bin=adaptiveBin(base);sc=Math.max(sc,await tryP("Durchgang 2 (Schatten ausgleichen)",bin,3));
+      if(best.score<90)await tryP("Durchgang 3 (verstreuter Text)",bin,11);
+      const letters=(best.text.match(/[A-Za-zÄÖÜäöüß]{3,}/g)||[]).length;
+      if(letters<25){for(const deg of [90,270,180]){await tryP("Gedreht um "+deg+"°",rot(gray,deg),3);if(best.score>=90)break;}}}
+    return best.text;}finally{ocrProg=null;}}
 const norm=s=>String(s||"").toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss").replace(/[^a-z0-9]+/g," ").trim();
 function bigr(s){s=norm(s).replace(/ /g,"");const m={};for(let i=0;i<s.length-1;i++){const k=s.substr(i,2);m[k]=(m[k]||0)+1;}return m;}
 function dice(a,b){const A=bigr(a),B=bigr(b);let n=0,ta=0,tb=0;for(const k in A){ta+=A[k];if(B[k])n+=Math.min(A[k],B[k]);}for(const k in B)tb+=B[k];return ta+tb?2*n/(ta+tb):0;}
-function amounts(line){const out=[];const re=/(\d{1,3}(?:[.\s]\d{3})+|\d+)\s?[,]\s?(\d{2})(?!\d)/g;let m;while((m=re.exec(line))){const v=parseFloat(m[1].replace(/[.\s]/g,"")+"."+m[2]);if(v>0&&v<100000)out.push(v);}
-  const re2=/(\d+)\.(\d{2})\s?(?:€|eur)/gi;while((m=re2.exec(line))){out.push(parseFloat(m[1]+"."+m[2]));}return out;}
+function fixNum(l){return l.replace(/(\d)[Oo](?=\d|\b)/g,"$10").replace(/(\d)[lI|](?=\d)/g,"$11").replace(/(\d)\s+([,.])\s*(\d{2})(?!\d)/g,"$1$2$3");}
+function amounts(line){line=fixNum(line);const out=[];let m;
+  const re=/(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d{1,6}),(\d{2})(?![\d])/g;while((m=re.exec(line))){const v=parseFloat(m[1].replace(/\./g,"")+"."+m[2]);if(v>0&&v<100000)out.push(v);}
+  const re2=/(?<![\d.,:])(\d{1,5})\.(\d{2})(?![\d.:])/g;while((m=re2.exec(line))){const v=parseFloat(m[1]+"."+m[2]);if(v>0&&v<100000)out.push(v);}
+  return out;}
+const MON={jan:1,feb:2,"mär":3,mar:3,apr:4,mai:5,jun:6,jul:7,aug:8,sep:9,okt:10,nov:11,dez:12};
+function isRezept(t){const x=String(t||"").toLowerCase();let n=0;[/aut\s*idem/,/\brp\.?\s/,/bezugsdatum/,/apotheken-?\s?nummer/,/gesamt-?\s?brut/,/unterschrift des arzt/,/name,? vorname des versicherten/,/kohlhammer|arztformular/,/arzneimittel-?\s?\/?\s?hilfsmittel/].forEach(r=>{if(r.test(x))n++;});return n>=2&&!/rechnung\s*(nr|nummer)|rechnungsbetrag|summe|gesamt eur|zahlbetrag/.test(x);}
 function parseRechnung(text){const lines=String(text||"").split(/\n/).map(l=>l.replace(/\s+/g," ").trim()).filter(l=>l.length>1);const res={};
-  // Betrag
-  const pri=[/rechnungsbetrag|endbetrag|zu zahlen|zahlbetrag|gesamtbetrag|offener betrag|bitte überweisen|zahlbar/i,/gesamt|summe|total|betrag/i];
-  for(const re of pri){for(let i=lines.length-1;i>=0&&res.betrag==null;i--){if(re.test(lines[i])&&!/mwst|ust|steuer|netto|anzahlung|bereits/i.test(lines[i])){let a=amounts(lines[i]);if(!a.length&&lines[i+1])a=amounts(lines[i+1]);if(a.length)res.betrag=a[a.length-1];}}if(res.betrag!=null)break;}
-  if(res.betrag==null){const all=lines.flatMap(amounts);if(all.length)res.betrag=Math.max(...all);}
+  // Betrag: größter Betrag auf einer Summen-Zeile
+  const kwB=/rechnungsbetrag|endbetrag|zu zahlen|zahlbetrag|gesamtbetrag|offener betrag|gesamt|summe|total|betrag|zu überweisen|bar\b|kartenzahlung|ec-?karte|scheckkarte/i;
+  const exB=/mwst|ust\b|ust\.|ust-|steuer|netto|anzahlung|bereits|einzel|rezeptsumme|faktor|punktwert|rabatt|zuzahlung befreit/i;
+  const cands=[];lines.forEach((l,i)=>{if(!kwB.test(l)||exB.test(l))return;let a=amounts(l);if(!a.length&&l.length<40&&lines[i+1]&&!/[a-z]{4}/i.test(lines[i+1])&&amounts(lines[i+1]).length===1)a=amounts(lines[i+1]);a.forEach(v=>cands.push(v));});
+  lines.forEach(l=>{if(/^[^A-Za-z]{0,3}\d[\d.]*,\d{2}\s?(€|eur)\s*$/i.test(fixNum(l)))amounts(l).forEach(v=>cands.push(v));});
+  if(cands.length)res.betrag=Math.max(...cands);else{const all=lines.filter(l=>!exB.test(l)).flatMap(amounts);if(all.length)res.betrag=Math.max(...all);}
   // Datum
-  const today=new Date();const cand=[];lines.forEach((l,i)=>{const re=/\b(\d{1,2})\s?[.\/]\s?(\d{1,2})\s?[.\/]\s?(\d{4}|\d{2})\b/g;let m;while((m=re.exec(l))){let y=+m[3];if(y<100)y+=2000;const d=new Date(y,+m[2]-1,+m[1]);if(d.getMonth()!==+m[2]-1||y<today.getFullYear()-4||d>new Date(today.getTime()+864e5))continue;
-    if(/geb|geboren|geburt/i.test(l))continue;cand.push({d,iso:y+"-"+String(+m[2]).padStart(2,"0")+"-"+String(+m[1]).padStart(2,"0"),p:/rechnungsdatum|datum der rechnung|rechnung vom|re\.?-?datum/i.test(l)?3:/datum/i.test(l)?1:0});}});
-  if(cand.length){cand.sort((a,b)=>b.p-a.p||b.d-a.d);res.datum=cand[0].iso;}
+  const today=new Date();const cand=[];
+  lines.forEach((l0,i)=>{const l=l0.replace(/(\d)[Oo]/g,"$10");if(/geb\.|geboren|geburt|bis zum|bis spätestens|fällig|zahlbar|überweisen|gültig|zahlungsziel/i.test(l))return;
+    const add=(d,mo,y,p)=>{if(y<100)y+=2000;const dt=new Date(y,mo-1,d);if(dt.getMonth()!==mo-1||y<today.getFullYear()-4||dt>new Date(today.getTime()+864e5))return;cand.push({d:dt,iso:y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0"),p,i});};
+    let pr=/rechnungsdatum|datum der rechnung|rechnung vom|re\.?-?datum|belegdatum|quittung vom/i.test(l)?4:/\d{1,2}:\d{2}/.test(l)?3:/^\D{0,25}\d{1,2}\s?[.,]\s?\d{1,2}\s?[.,]\s?\d{2,4}\s*$/.test(l)?3:/termin|behandlung|vom\b|leistung/i.test(l)?0:/datum/i.test(l)?2:1;
+    const re=/(?<!\d)(\d{1,2})\s?[.,\/-]\s?(\d{1,2})\s?[.,\/-]\s?(\d{4}|\d{2})(?!\d)/g;let m;while((m=re.exec(l)))add(+m[1],+m[2],+m[3],pr);
+    const re2=/(\d{1,2})\.\s?(jan|feb|mär|mar|apr|mai|jun|jul|aug|sep|okt|nov|dez)[a-zä]*\.?\s(\d{4})/gi;while((m=re2.exec(l)))add(+m[1],MON[m[2].toLowerCase()],+m[3],pr);});
+  if(cand.length){cand.sort((a,b)=>b.p-a.p||a.i-b.i);res.datum=cand[0].iso;}
   // Leistungserbringer
-  const kw=/praxis|dr\.|dr med|zahnarzt|zahnärzt|zahnmedizin|apotheke|klinik|krankenhaus|labor|mvz|physio|therapie|therapeut|optik|orthop|facharzt|medizin|chirurg|radiolog|dermatolog|kardiolog|internist|gynäkolog|frauenarzt|augenarzt|hno|urolog|neurolog|psycholog|heilpraktik|hörgerät|sanitätshaus|ambulanz/i;
-  const bad=/rechnung|patient|herrn|^frau |^herr |datum|seite|tel|fax|iban|bic|straße|strasse|str\.|postfach|konto|steuer|www|@|versicher|leistung|diagnose|goä|goz|betrag|summe|behandlung/i;
-  let best=null,bs=0;lines.slice(0,25).forEach((l,i)=>{if(bad.test(l)||l.length<4||l.length>70)return;const dig=(l.match(/\d/g)||[]).length;if(dig>l.length/4)return;let sc=(kw.test(l)?5:0)+Math.max(0,3-i/4);if(/^[A-ZÄÖÜ][^a-z]*$/.test(l))sc+=.5;if(sc>bs){bs=sc;best=l;}});
-  if(best&&bs>=3)res.leister=best.replace(/^[^A-Za-zÄÖÜäöü]+|[^A-Za-zÄÖÜäöü.)]+$/g,"").trim();
+  const kw=/praxis|dr\.|dr med|zahnarzt|zahnärzt|zahnmedizin|apotheke|klinik|krankenhaus|labor|mvz|physio|osteopath|therapie|therapeut|optik|orthop|facharzt|medizin|chirurg|radiolog|dermatolog|kardiolog|internist|gynäkolog|frauenarzt|augenarzt|hno|urolog|neurolog|psycholog|heilpraktik|hörgerät|sanitätshaus|ambulanz|logopäd|ergotherap/i;
+  const bad=/rechnung|patient|herrn|^frau\b|^herr\b|datum|seite|tel|fax|fon\b|iban|bic|straße|strasse|str\.|postfach|konto|steuer|www|@|versicher|leistung|diagnose|goä|goz|betrag|summe|behandlung|nummer|nr\.|beraten|gerne|vorname|unterschrift|bezugs|termin|kunden/i;
+  const own=(S.settings.personen||[]).map(p=>norm(p.name)).concat(norm(S.settings.name)).filter(x=>x.length>3);
+  const cl=x=>x.replace(/^[^A-Za-zÄÖÜäöü]+|[^A-Za-zÄÖÜäöü.)]+$/g,"").replace(/\s{2,}/g," ").trim();
+  let best=null,bs=0;const N=lines.length;
+  lines.forEach((l,i)=>{const pos=i<12?3-i/4:(i>N-6?1:0);
+    const ab=/^(.{3,40}?)\s[-–·•|]\s.*\b\d{5}\s[A-ZÄÖÜ]/.exec(l);if(ab&&i<20){const nm=cl(ab[1]);if(nm.length>3&&!/\d/.test(nm)){const sc=4+pos;if(sc>bs){bs=sc;best=nm;}}}
+    const segs=l.split(/\s[|·•]\s|\s\|\s?|\s?\|\s/).map(cl).filter(Boolean);const lineKw=kw.test(l);
+    segs.forEach((sg,k)=>{if(sg.length<4||sg.length>60)return;if(bad.test(sg))return;const dig=(sg.match(/\d/g)||[]).length;if(dig>sg.length/5)return;if(own.some(o=>norm(sg).indexOf(o)>=0))return;
+      let sc=(kw.test(sg)?5:(lineKw&&k===0&&/^[A-ZÄÖÜ][a-zäöüß]+\s[A-ZÄÖÜ][a-zäöüß]+$/.test(sg)?4:0))+pos;
+      if(/[a-zäöü][A-ZÄÖÜ]/.test(sg.replace(/\s|-/g," ").split(" ").filter(w=>w.length>3&&!/^[A-ZÄÖÜ]+$/.test(w)).join(" ")))sc-=3;
+      if(!/[aeiouäöü]/i.test(sg))sc-=3;if(/(.)\1\1/.test(sg))sc-=2;
+      if(sc>bs){bs=sc;best=sg;}});});
+  if(best&&bs>=4)res.leister=best;
   // Art
-  const t=text.toLowerCase();res.kat=/apotheke|pzn/.test(t)?"Apotheke":/zahn|goz/.test(t)?"Zahnarzt":/labor/.test(t)?"Labor":/physio|krankengymnastik|ergotherap|logopäd|massage|lymphdrainage/.test(t)?"Heilmittel / Physio":/krankenhaus|klinikum|stationär/.test(t)?"Krankenhaus":/optik|brille|kontaktlinse/.test(t)?"Optiker":/psychotherap/.test(t)?"Psychotherapie":/sanitätshaus|hilfsmittel|hörgerät/.test(t)?"Hilfsmittel":"Arzt";
-  res.marks=strongTokens(text);return res;}
+  const t=text.toLowerCase();res.kat=/apotheke|pzn/.test(t)?"Apotheke":/zahnarzt|zahnärzt|zahnmedizin|goz/.test(t)?"Zahnarzt":/labor/.test(t)?"Labor":/physio|osteopath|krankengymnastik|ergotherap|logopäd|massage|lymphdrainage/.test(t)?"Heilmittel / Physio":/krankenhaus|klinikum|stationär/.test(t)?"Krankenhaus":/optik|brille|kontaktlinse/.test(t)?"Optiker":/psychotherap/.test(t)?"Psychotherapie":/sanitätshaus|hilfsmittel|hörgerät/.test(t)?"Hilfsmittel":"Arzt";
+  res.rezept=isRezept(text);res.marks=strongTokens(text);return res;}
 function strongTokens(text){const t=String(text||"");const out=new Set();let m;
   const ib=/\bDE\s?\d{2}(?:\s?\d{4}){4}\s?\d{2}\b/gi;while((m=ib.exec(t)))out.add("iban:"+m[0].replace(/\s/g,"").toUpperCase());
   t.split(/\n/).forEach(l=>{if(/tel|fon|fax/i.test(l)){const re=/[\d][\d\s\/\-()]{5,}\d/g;let k;while((k=re.exec(l))){const d=k[0].replace(/\D/g,"");if(d.length>=6)out.add("tel:"+d.slice(-8));}}
@@ -379,6 +427,7 @@ function filtered(){const q=ui.q.trim().toLowerCase();return S.belege.filter(b=>
 function vBelege(){const bs=filtered();const sum=r2(bs.reduce((a,b)=>a+b.betrag,0));
   let h='<h2>Belege</h2><p class="lead">Antippen zum Ansehen und Bearbeiten. Nummern werden je Jahr fortlaufend vergeben.</p>';
   h+='<div class="row" style="margin-bottom:14px">'+jahrSel()+'<label class="f">Anzeigen<select id="fSel">'+[["","Alle"],["offen","Noch nicht eingereicht"],["lauf","Eingereicht, ausstehend"],["fertig","Abgeschlossen"],["ohnefoto","Ohne Foto"]].map(o=>'<option value="'+o[0]+'"'+(ui.filter===o[0]?" selected":"")+">"+o[1]+"</option>").join("")+'</select></label><label class="f" style="flex:1 1 200px">Suche<input type="search" id="qIn" value="'+esc(ui.q)+'" placeholder="Praxis, Nummer, Bemerkung …"></label><button class="btn ghost" data-new="1">+ Ohne Foto erfassen</button></div>';
+  if(S.rezepte.length)h+='<div class="card"><h3>Rezepte und Verordnungen, die auf ihre Rechnung warten</h3><div class="list">'+S.rezepte.map(z=>'<div class="sel" style="grid-template-columns:56px minmax(0,1fr) auto">'+(thumbs[z.fotos[0]]?'<img class="thumb" src="'+thumbs[z.fotos[0]]+'" data-zoom="'+z.fotos[0]+'" alt="">':'<div class="thumb"></div>')+"<span>Rezept"+(z.datum?" vom "+fmtD(z.datum):"")+(z.art&&z.art!=="Apotheke"?" ("+esc(z.art)+")":"")+'<br><span class="hint">Wird beim nächsten passenden Beleg zum Anhängen angeboten.</span></span><button class="btn ghost sm" data-rzdel="'+z.id+'">Löschen</button></div>').join("")+"</div></div>";
   h+='<div class="card"><div class="sumline" style="padding-top:0"><span class="hint">'+bs.length+' Belege</span><b>'+eur(sum)+'</b></div><div class="list" id="blist">'+(bs.length?bs.map(itemHtml).join(""):'<div class="empty">Keine Belege für diese Auswahl.</div>')+"</div></div>";
   return h;}
 
@@ -406,25 +455,45 @@ function openForm(id,fotoIds){const b=id?getB(id):null;
   if(!b&&!ui.form.fotos.length)setTimeout(()=>$("#fBet").focus(),50);
   if(!b&&ui.form.fotos.length)runScan();else scanBtn();
 }
-function scanBtn(){const f=ui.form;if(!f||f.scanning||!f.fotos.length||!$("#scanSt"))return;if(!$("#scanSt").innerHTML)$("#scanSt").innerHTML='<button type="button" class="btn ghost sm" id="scanGo">Rechnung auslesen</button>';const g=$("#scanGo");if(g)g.onclick=()=>{f.touched.clear();runScan();};}
+function scanBtn(){const f=ui.form;if(!f||f.scanning||!$("#scanSt"))return;if(!f.fotos.length){pasteTool(f);return;}if(!$("#scanSt").innerHTML)$("#scanSt").innerHTML='<button type="button" class="btn ghost sm" id="scanGo">Rechnung auslesen</button>';const g=$("#scanGo");if(g)g.onclick=()=>{f.touched.clear();runScan();};}
 async function runScan(){const f=ui.form;if(!f||!f.fotos.length||f.scanning)return;f.scanning=true;
   const show=(t,cls)=>{if(ui.form===f&&$("#scanSt"))$("#scanSt").innerHTML='<div class="box '+(cls||"info")+'">'+t+"</div>";};
-  const prog=m=>{if(m.status==="recognizing text")show("Rechnung wird gelesen … "+Math.round((m.progress||0)*100)+" %");else if(/load|initializ/i.test(m.status||""))show("Texterkennung wird vorbereitet. Beim ersten Mal lädt sie einmalig das deutsche Sprachpaket …");};
+  const pages=f.fotos.slice(0,4);let stageTxt="";
+  const prog=m=>{if(m.status==="recognizing text")show("Rechnung wird gelesen"+stageTxt+" … "+Math.round((m.progress||0)*100)+" %");else if(/load|initializ/i.test(m.status||""))show("Texterkennung wird vorbereitet. Beim ersten Mal lädt sie einmalig das deutsche Sprachpaket …");};
   show("Rechnung wird gelesen …");
-  try{let text=await textOf(f.fotos[0],prog);let r=parseRechnung(text);
-    if(f.fotos.length>1&&(r.betrag==null||!r.leister)){const t2=await textOf(f.fotos[f.fotos.length-1],prog);const r2=parseRechnung(t2);if(r.betrag==null||/summe|gesamt|zu zahlen|rechnungsbetrag/i.test(t2))r.betrag=r2.betrag!=null?r2.betrag:r.betrag;if(!r.datum)r.datum=r2.datum;r.marks=r.marks.concat(r2.marks);text+="\n"+t2;}
-    if(ui.form!==f)return;
-    const known=lernMatch(r);r.learnedAs=known;f.scan=r;
-    const set=(id,val)=>{if(val==null||val===""||f.touched.has(id))return;const el=$("#"+id);if(!el)return;el.value=val;if(el.type!=="hidden")el.classList.add("sug");};
-    set("fDat",r.datum);set("fBet",r.betrag!=null?fmtB(r.betrag):null);
-    if(known){const e=S.lern.praxen[known];set("fLei",known);set("fKat",e.kat);if(e.personId&&S.settings.personen.some(p=>p.id===e.personId))set("fPer",e.personId);}
-    else{set("fLei",r.leister);set("fKat",r.kat);}
-    if(S.settings.personen.length>1){const tn=norm(text);const hit=S.settings.personen.find(p=>p.name.length>2&&tn.indexOf(norm(p.name))>=0);if(hit&&!known)set("fPer",hit.id);}
-    const found=[r.datum&&"Datum",r.betrag!=null&&"Betrag",(known||r.leister)&&"Praxis"].filter(Boolean);
-    show(found.length?"Aus der Rechnung gelesen: "+found.join(", ")+"."+(known?" „"+esc(known)+"“ kenne ich schon.":"")+" Blau hinterlegte Felder bitte prüfen.":"Ich konnte nichts Sicheres lesen. Bitte die Felder von Hand ausfüllen.",found.length?"ok":"amber");
-    calcHint();
-  }catch(e){show("Die Texterkennung konnte nicht geladen werden. Beim ersten Mal braucht sie Internet. Bitte die Felder von Hand ausfüllen.","amber");}
+  try{const texts=[];for(let i=0;i<pages.length;i++){stageTxt=pages.length>1?" (Seite "+(i+1)+" von "+pages.length+")":"";texts.push(await textOf(pages[i],prog,st=>{if(/Durchgang [23]|Gedreht/.test(st))stageTxt=(pages.length>1?" (Seite "+(i+1)+")":"")+", "+st;}));if(ui.form!==f)return;}
+    const rz=pages.filter((id,i)=>isRezept(texts[i]));const rech=texts.filter(t=>!isRezept(t));
+    if(!rech.length&&rz.length){const all=texts.join("\n\n");rezeptFlow(f,parseRechnung(all).datum,all);return;}
+    applyText(f,rech.join("\n"),rz.length?"Das Rezept ist als weitere Seite dabei und geht mit der Rechnung an Beihilfe und Concordia.":"");
+  }catch(e){show("Die Texterkennung konnte nicht geladen werden. Beim ersten Mal braucht sie Internet. Bitte die Felder von Hand ausfüllen oder „Text einfügen“ nutzen.","amber");pasteTool(f);}
   finally{f.scanning=false;}}
+function applyText(f,text,extra){const show=(t,cls)=>{if(ui.form===f&&$("#scanSt"))$("#scanSt").innerHTML='<div class="box '+(cls||"info")+'">'+t+"</div>";};
+  const r=parseRechnung(text);const known=lernMatch(r);r.learnedAs=known;f.scan=r;
+  const set=(id,val)=>{if(val==null||val===""||f.touched.has(id))return;const el=$("#"+id);if(!el)return;el.value=val;if(el.type!=="hidden")el.classList.add("sug");};
+  set("fDat",r.datum);set("fBet",r.betrag!=null?fmtB(r.betrag):null);
+  if(known){const e=S.lern.praxen[known];set("fLei",known);set("fKat",e.kat);if(e.personId&&S.settings.personen.some(p=>p.id===e.personId))set("fPer",e.personId);}
+  else{set("fLei",r.leister);set("fKat",r.kat);}
+  if(S.settings.personen.length>1){const tn=norm(text);const hit=S.settings.personen.find(p=>p.name.length>2&&tn.indexOf(norm(p.name))>=0);if(hit&&!known)set("fPer",hit.id);}
+  const found=[r.datum&&"Datum",r.betrag!=null&&"Betrag",(known||r.leister)&&"Praxis"].filter(Boolean);
+  show(found.length?"Aus der Rechnung gelesen: "+found.join(", ")+"."+(known?" „"+esc(known)+"“ kenne ich schon.":"")+" Blau hinterlegte Felder bitte prüfen."+(extra?" "+extra:""):"Ich konnte nichts Sicheres lesen. Bitte die Felder von Hand ausfüllen.",found.length?"ok":"amber");
+  const kat=$("#fKat").value;const d=$("#fDat").value;
+  if(RZKAT.includes(kat)&&S.rezepte.length&&!f.rz){const near=S.rezepte.filter(z=>(!z.art||z.art===kat)&&(!z.datum||!d||Math.abs(new Date(z.datum)-new Date(d))<=45*864e5));
+    if(near.length)$("#scanSt").insertAdjacentHTML("beforeend",'<div class="box info">Dazu passendes Rezept gefunden: '+near.map(z=>'<button type="button" class="btn sm" data-rzadd="'+z.id+'">Rezept vom '+(z.datum?fmtD(z.datum):"?")+" anhängen</button>").join(" ")+"</div>");}
+  $("#scanSt").insertAdjacentHTML("beforeend",'<details class="hint" style="margin:-4px 0 10px"><summary>Erkannten Text anzeigen</summary><pre id="ocrTxt" style="white-space:pre-wrap;font-size:12px;max-height:240px;overflow:auto">'+esc(text)+"</pre></details>");
+  pasteTool(f);calcHint();}
+const RZKAT=["Apotheke","Heilmittel / Physio","Hilfsmittel","Optiker"];
+function rzArt(text){const t=String(text||"").toLowerCase();return/osteopath|physio|krankengymnastik|massage|lymphdrainage|ergotherap|logopäd|manuelle therapie|\bkg\b/.test(t)?"Heilmittel / Physio":/brille|sehhilfe|kontaktlinse/.test(t)?"Optiker":/hilfsmittel|bandage|einlagen|kompression/.test(t)?"Hilfsmittel":"Apotheke";}
+function rezeptFlow(f,datum,text){const st=$("#scanSt");if(!st)return;f.rzDatum=datum||null;const art=rzArt(text);f.rzArt=art;
+  const ref=datum?new Date(datum):new Date();const dist=b=>Math.abs(new Date(b.datum)-ref)+(b.kat===art?0:60*864e5);const cands=S.belege.filter(b=>RZKAT.includes(b.kat)&&Math.abs(new Date(b.datum)-ref)<=45*864e5).sort((a,b)=>dist(a)-dist(b)).slice(0,3);
+  st.innerHTML='<div class="box amber"><b>Das ist ein Rezept'+(datum?" vom "+fmtD(datum):"")+", keine Rechnung.</b> "+(art==="Apotheke"?"Arzneimittel werden nur mit Rezept erstattet. Es gehört deshalb zur Apothekenrechnung.":"Diese Verordnung gehört zur Rechnung der behandelnden Praxis ("+esc(art)+") und muss mit eingereicht werden.")+"</div>"+
+    '<div class="row" style="margin-bottom:12px">'+cands.map(b=>'<button type="button" class="btn sm" data-attach="'+b.id+'">An '+esc(b.nr)+" anhängen ("+esc(b.leister)+", "+fmtD(b.datum)+")</button>").join("")+
+    '<button type="button" class="btn '+(cands.length?"ghost ":"")+'sm" data-rzkeep="1">Aufbewahren, bis die Rechnung kommt</button><button type="button" class="btn ghost sm" data-rzown="1">Doch als eigener Beleg</button></div>'+
+    '<details class="hint" style="margin:-4px 0 10px"><summary>Erkannten Text anzeigen</summary><pre id="ocrTxt" style="white-space:pre-wrap;font-size:12px;max-height:240px;overflow:auto">'+esc(text)+"</pre></details>";}
+function pasteTool(f){const st=$("#scanSt");if(!st||$("#pasteBox"))return;st.insertAdjacentHTML("beforeend",'<details id="pasteBox" class="hint" style="margin:-4px 0 12px"><summary>Text selbst einfügen (z. B. am iPhone über Live Text)</summary><p style="margin:6px 0">Foto in der Fotos-App öffnen, Text-Symbol antippen, „Alle kopieren“ und hier einfügen.</p><textarea id="pasteTxt" rows="5" placeholder="Rechnungstext hier einfügen"></textarea><button type="button" class="btn sm" style="margin-top:6px" id="pasteGo">Übernehmen</button></details>');
+  $("#pasteGo").onclick=()=>{const t=$("#pasteTxt").value;if(t.trim().length<10)return toast("Bitte zuerst Text einfügen.");f.touched.clear();applyText(f,t,"");};}
+async function attachRezept(bid){const f=ui.form,b=getB(bid);if(!f||!b)return;b.fotos.push(...f.fotos);f.added=[];const nr=b.nr;ui.form=null;$("#modal").innerHTML="";save();render();
+  toast("Rezept an "+nr+" angehängt"+((b.bh.status==="eingereicht"||b.co.status==="eingereicht")?". Achtung: der Beleg ist schon eingereicht.":""));}
+function keepRezept(){const f=ui.form;if(!f)return;S.rezepte.push({id:"rz"+uid(),fotos:f.fotos.slice(),datum:f.rzDatum||null,art:f.rzArt||"Apotheke",created:Date.now()});f.added=[];ui.form=null;$("#modal").innerHTML="";save();render();toast("Rezept aufbewahrt. Es wird beim nächsten passenden Apothekenbeleg angeboten.");}
 function renderPhs(){const f=ui.form;$("#phs").innerHTML=f.fotos.map((id,i)=>'<div class="ph"><img src="'+(thumbs[id]||"")+'" data-zoom="'+id+'" alt="Seite '+(i+1)+'"><button type="button" data-rm="'+i+'" aria-label="Foto entfernen">×</button></div>').join("")+'<label class="addph" for="addIn"><span>+</span>'+(f.fotos.length?"weitere Seite":"Foto / PDF")+"</label>";}
 function calcHint(){const bet=parseBetrag($("#fBet").value);const pid=$("#fPer").value;const p=S.settings.personen.find(x=>x.id===pid)||S.settings.personen[0];
   if(bet==null){$("#bhE").textContent="";$("#coE").textContent="";}else{const bh=r2(bet*p.satz/100);$("#bhE").textContent="Erwartet "+eur(bh)+" ("+p.satz+" %)";$("#coE").textContent="Erwartet "+eur(r2(bet-bh))+" (Rest)";}
@@ -440,6 +509,7 @@ async function saveForm(){const f=ui.form;const datum=$("#fDat").value,bet=parse
   else{b={id:uid(),nr:nextNr(parseInt(datum.slice(0,4),10)),datum,betrag:bet,leister:lei,kat:$("#fKat").value,bem:$("#fBem").value.trim(),personId:$("#fPer").value,fotos:f.fotos.slice(),created:Date.now(),
     bh:{status:$("#fBhC").checked?"offen":"nicht",betrag:null,einr:null},co:{status:$("#fCoC").checked?"offen":"nicht",betrag:null,einr:null}};S.belege.push(b);}
   try{lernen(lei,b.kat,b.personId,f.scan);}catch(e){}
+  if(f.rz){S.rezepte=S.rezepte.filter(z=>z.id!==f.rz);}
   for(const id of f.removed)await delFoto(id);
   ui.form=null;$("#modal").innerHTML="";save();ui.jahr=jahrOf(b);render();toast("Beleg "+b.nr+" gespeichert");}
 async function delBeleg(id){const b=getB(id);if(!(await confirmBox("Beleg "+b.nr+" mit allen Fotos löschen? Das lässt sich nicht rückgängig machen.","Löschen")))return;
@@ -511,7 +581,7 @@ function vBackup(){const n=S.belege.reduce((a,b)=>a+b.fotos.length,0);
   h+='<div class="card"><h3>Sichern und Wiederherstellen</h3><div class="row"><button class="btn" id="bExp">Backup erstellen</button><label class="btn ghost" for="bImp">Backup einlesen …</label><input type="file" id="bImp" accept=".json,application/json" hidden></div><p class="hint">Beim Einlesen werden die Daten hier durch das Backup ersetzt.</p><p class="hint">Zuletzt gesichert: '+(S.lastBackup?new Date(S.lastBackup).toLocaleString("de-DE"):"noch nie")+"</p></div>";
   h+='<div class="card"><h3>Tabelle</h3><p class="hint" style="margin-top:0">Alle Belege als CSV für Numbers oder Excel, ohne Fotos.</p><button class="btn ghost" id="bCsv">CSV exportieren</button></div>';
   h+='<div class="card"><h3>Alles löschen</h3><button class="btn danger" id="bDel">Alle Daten auf diesem Gerät löschen</button></div>';return h;}
-async function exportBackup(){busy(true,"Backup wird erstellt …");try{const ids=S.belege.flatMap(b=>b.fotos).concat(S.einreichungen.flatMap(e=>e.anlagen||[]));const fotos={};for(const id of ids){const f=await getFoto(id);if(f)fotos[id]={f,t:thumbs[id]||""};}
+async function exportBackup(){busy(true,"Backup wird erstellt …");try{const ids=S.belege.flatMap(b=>b.fotos).concat(S.einreichungen.flatMap(e=>e.anlagen||[]),(S.rezepte||[]).flatMap(z=>z.fotos));const fotos={};for(const id of ids){const f=await getFoto(id);if(f)fotos[id]={f,t:thumbs[id]||""};}
   S.lastBackup=Date.now();save();$("#banner").innerHTML="";const blob=new Blob([JSON.stringify({app:"belege-gesundheit",version:2,exportiert:new Date().toISOString(),state:S,fotos})],{type:"application/json"});busy(false);
   const name="Belege-Backup_"+heute()+".json";let file;try{file=new File([blob],name,{type:"application/json"});}catch(e){}
   if(file&&canShare(file)&&!dl){if(await teilen(file))return;}await speichern(blob,name);}catch(e){busy(false);toast("Backup fehlgeschlagen");}}
@@ -520,7 +590,7 @@ async function importBackup(file){try{busy(true,"Backup wird eingelesen …");co
   if(!(await confirmBox("Backup mit "+st.belege.length+" Belegen einlesen? Die aktuellen Daten hier werden ersetzt.","Einlesen")))return;
   busy(true,"Fotos werden übernommen …");await tx("fotos","readwrite",s=>s.clear());await tx("thumbs","readwrite",s=>s.clear());for(const k in thumbs)delete thumbs[k];
   if(st.v!==2)st=migrateV1(st);else{for(const id in(d.fotos||{}))await putFoto(id,d.fotos[id].f,d.fotos[id].t);}
-  S=Object.assign(defState(),st);S.settings=Object.assign(defState().settings,st.settings||{});if(!S.lern||!S.lern.praxen)S.lern={praxen:{}};save();busy(false);render();toast("Backup eingelesen");}catch(e){busy(false);toast("Einlesen fehlgeschlagen: "+(e.message||e));}}
+  S=Object.assign(defState(),st);S.settings=Object.assign(defState().settings,st.settings||{});if(!S.lern||!S.lern.praxen)S.lern={praxen:{}};if(!Array.isArray(S.rezepte))S.rezepte=[];save();busy(false);render();toast("Backup eingelesen");}catch(e){busy(false);toast("Einlesen fehlgeschlagen: "+(e.message||e));}}
 function migrateV1(o){// altes Format des Entwurfs (Fotos als Data-URL im Beleg)
   const n=defState();n.nummern=o.nummern||{};const satz=o.settings&&o.settings.satz||50;n.settings.personen[0].satz=satz;
   const map={offen:"offen",eingereicht:"eingereicht",erstattet:"erstattet",nichtfaehig:"abgelehnt",entfallen:"nicht"};
@@ -543,10 +613,15 @@ function bind(){const m=$("#main");
     if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(q=>{const el=$("#quota");if(el)el.textContent="Belegt etwa "+(q.usage/1048576).toFixed(1).replace(".",",")+" MB von verfügbaren "+(q.quota/1073741824).toFixed(1).replace(".",",")+" GB.";}).catch(()=>{});}
 }
 function saveSetSilently(){document.querySelectorAll("[data-pn]").forEach(i=>{S.settings.personen[+i.getAttribute("data-pn")].name=i.value.trim()||"Person";});document.querySelectorAll("[data-ps]").forEach(i=>{const v=parseFloat(i.value);S.settings.personen[+i.getAttribute("data-ps")].satz=isNaN(v)?50:v;});}
-document.addEventListener("click",async e=>{const t=e.target.closest("[data-edit],[data-go],[data-new],[data-zoom],[data-rm],[data-pdf],[data-share],[data-save],[data-open],[data-mark],[data-bescheid],[data-reopen],[data-undo],[data-rmanl],[data-pdel]");if(!t)return;
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-attach],[data-rzkeep],[data-rzown],[data-rzadd],[data-rzdel],[data-edit],[data-go],[data-new],[data-zoom],[data-rm],[data-pdf],[data-share],[data-save],[data-open],[data-mark],[data-bescheid],[data-reopen],[data-undo],[data-rmanl],[data-pdel]");if(!t)return;
   const a=n=>t.getAttribute(n);
   if(t.hasAttribute("data-zoom")){e.preventDefault();return zoom(a("data-zoom"));}
   if(t.hasAttribute("data-rm")){const i=+a("data-rm");const id=ui.form.fotos.splice(i,1)[0];if(ui.form.added.includes(id)){ui.form.added=ui.form.added.filter(x=>x!==id);delFoto(id);}else ui.form.removed.push(id);return renderPhs();}
+  if(t.hasAttribute("data-attach"))return attachRezept(a("data-attach"));
+  if(t.hasAttribute("data-rzkeep"))return keepRezept();
+  if(t.hasAttribute("data-rzown")){$("#scanSt").innerHTML="";pasteTool(ui.form);return;}
+  if(t.hasAttribute("data-rzadd")){const z=S.rezepte.find(x=>x.id===a("data-rzadd"));if(z&&ui.form){ui.form.fotos.push(...z.fotos);ui.form.rz=z.id;renderPhs();t.parentNode.innerHTML="Rezept angehängt. Es wird beim Speichern Teil dieses Belegs.";}return;}
+  if(t.hasAttribute("data-rzdel")){if(!(await confirmBox("Aufbewahrtes Rezept löschen?","Löschen")))return;const z=S.rezepte.find(x=>x.id===a("data-rzdel"));if(z){for(const id of z.fotos)await delFoto(id);S.rezepte=S.rezepte.filter(x=>x!==z);save();render();}return;}
   if(t.hasAttribute("data-edit"))return openForm(a("data-edit"));
   if(t.hasAttribute("data-go"))return go(a("data-go"));
   if(t.hasAttribute("data-new"))return openForm(null,[]);
@@ -570,7 +645,7 @@ window.addEventListener("hashchange",route);
 /* ================= Start ================= */
 (async()=>{
   const ok=await idbOpen();
-  if(ok){try{const raw=await kvGet("state");if(raw){const st=JSON.parse(raw);S=Object.assign(defState(),st);S.settings=Object.assign(defState().settings,st.settings||{});if(!S.lern||!S.lern.praxen)S.lern={praxen:{}};}
+  if(ok){try{const raw=await kvGet("state");if(raw){const st=JSON.parse(raw);S=Object.assign(defState(),st);S.settings=Object.assign(defState().settings,st.settings||{});if(!S.lern||!S.lern.praxen)S.lern={praxen:{}};if(!Array.isArray(S.rezepte))S.rezepte=[];}
       const keys=await tx("thumbs","readonly",s=>s.getAllKeys());for(const k of(keys||[])){thumbs[k]=await getVal("thumbs",k);}}catch(e){toast("Gespeicherte Daten konnten nicht gelesen werden.");}
     if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});}
   else $("#banner").innerHTML='<div class="box warn">Dieser Browser erlaubt hier kein dauerhaftes Speichern. Sie können alles ausprobieren, aber nach dem Schließen ist es weg. Bitte unter „Backup“ sichern.</div>';
